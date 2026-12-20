@@ -62,7 +62,7 @@ export function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       timeoutMs: 1000,
       addCommand: "whitelist add {nickname}",
     },
-    serverAddress: "smp.and.grief.x2mc.ru",
+    serverAddress: "moscow-3.cloudblaze.org:20843",
     port: 8080,
     healthHost: "127.0.0.1",
     storage: { driver: "file", dataFile: path.join(createTempDir(), "state.json") },
