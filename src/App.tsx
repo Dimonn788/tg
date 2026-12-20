@@ -783,6 +783,21 @@ function SiteFooter() {
   );
 }
 
+function isMusksAppsEntry(): boolean {
+  if (typeof window === "undefined") return false;
+
+  const path = window.location.pathname.replace(/\/+$/, "").toLowerCase();
+  if (path === "/musksapps" || path.startsWith("/musksapps/")) return true;
+
+  const hash = window.location.hash.toLowerCase();
+  if (hash === "#musksapps" || hash.startsWith("#/musksapps")) return true;
+
+  const params = new URLSearchParams(window.location.search);
+  return ["from", "ref", "utm_source"].some(
+    (key) => params.get(key)?.trim().toLowerCase() === "musksapps",
+  );
+}
+
 function PaymentNotice() {
   const [open, setOpen] = useState(true);
   const [remaining, setRemaining] = useState(2);
@@ -942,7 +957,7 @@ export default function App() {
         <ConnectSection status={status} />
       </main>
       <SiteFooter />
-      <PaymentNotice />
+      {isMusksAppsEntry() ? null : <PaymentNotice />}
     </div>
   );
 }
