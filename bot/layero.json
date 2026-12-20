@@ -6,6 +6,7 @@
     "RCON_HOST": "82.198.13.54",
     "RCON_PORT": "20329",
     "RCON_TIMEOUT_MS": "8000",
+    "RCON_ADD_COMMAND": "offlinewhitelist add {nickname}",
     "SERVER_ADDRESS": "moscow-3.cloudblaze.org:20843"
   }
 }

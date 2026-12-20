@@ -11,7 +11,7 @@ export interface WhitelistGateway {
   add(nickname: string): Promise<WhitelistResult>;
 }
 
-export type WhitelistErrorKind = "player_not_found" | "rejected";
+export type WhitelistErrorKind = "player_not_found" | "rejected" | "offline_plugin_missing";
 
 export class WhitelistCommandError extends Error {
   constructor(
@@ -31,7 +31,7 @@ function truncate(value: string, maxLength = 300): string {
 export function interpretWhitelistResponse(raw: string): WhitelistResult {
   const response = raw.trim();
   const alreadyWhitelisted =
-    /already\s+(?:is\s+)?(?:on\s+the\s+)?whitelist/i.test(response) ||
+    /\balready\s+(?:(?:is|in|on)\s+)?(?:(?:the|a)\s+)?whitelist/i.test(response) ||
     /уже\s+в\s+белом\s+списке/i.test(response);
   const added =
     /\badded\b[\s\S]*\bto the whitelist\b/i.test(response) ||
@@ -63,6 +63,43 @@ export function interpretWhitelistResponse(raw: string): WhitelistResult {
   );
 }
 
+const OFFLINE_PLUGIN_COMMANDS = new Set(["offlinewhitelist", "owhitelist", "offlinewl", "owl"]);
+
+export function buildWhitelistCommand(template: string, nickname: string): string {
+  return template.replaceAll("{nickname}", nickname);
+}
+
+function looksLikeUnknownCommand(response: string): boolean {
+  return /unknown or incomplete command|unknown command|unknown subcommand|неизвестная команда/i.test(response);
+}
+
+/**
+ * Sends the configured whitelist-add command and interprets the reply.
+ * For offline-mode (pirated) servers the command can be switched to the OfflineWhitelist plugin,
+ * e.g. `offlinewhitelist add {nickname}`. If that plugin is missing, a dedicated error explains it.
+ */
+export async function executeWhitelistAdd(
+  send: (command: string) => Promise<string>,
+  nickname: string,
+  addCommandTemplate: string,
+): Promise<WhitelistResult> {
+  const command = buildWhitelistCommand(addCommandTemplate, nickname);
+  const raw = await send(command);
+
+  try {
+    return interpretWhitelistResponse(raw);
+  } catch (error) {
+    const executable = command.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    if (error instanceof WhitelistCommandError && OFFLINE_PLUGIN_COMMANDS.has(executable) && looksLikeUnknownCommand(raw)) {
+      throw new WhitelistCommandError(
+        `Команда «${executable}» не найдена на сервере. Установите плагин OfflineWhitelist в папку plugins/ и перезапустите сервер. Ответ: ${truncate(raw.trim())}`,
+        "offline_plugin_missing",
+      );
+    }
+    throw error;
+  }
+}
+
 export class RconWhitelistGateway implements WhitelistGateway {
   constructor(private readonly config: RconConfig) {}
 
@@ -77,8 +114,7 @@ export class RconWhitelistGateway implements WhitelistGateway {
     });
 
     try {
-      const raw = await rcon.send(`whitelist add ${nickname}`);
-      return interpretWhitelistResponse(raw);
+      return await executeWhitelistAdd((command) => rcon.send(command), nickname, this.config.addCommand);
     } finally {
       await rcon.end().catch(() => undefined);
     }

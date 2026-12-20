@@ -221,10 +221,13 @@ export function renderStatus(application: Application | undefined, serverAddress
 export function renderRconFailure(
   applicationId: number,
   reason: string,
-  failureKind: "player_not_found" | "rejected" | "rcon" = "rcon",
+  failureKind: "player_not_found" | "rejected" | "offline_plugin_missing" | "rcon" = "rcon",
 ): string {
   let advice: string;
-  if (failureKind === "player_not_found") {
+  if (failureKind === "offline_plugin_missing") {
+    advice =
+      "Заявка осталась в ожидании. На сервере не найдена команда плагина OfflineWhitelist. Загрузите OfflineWhitelist.jar в папку plugins/, перезапустите сервер и нажмите «Принять» ещё раз.";
+  } else if (failureKind === "player_not_found") {
     advice =
       "Заявка осталась в ожидании. Сервер не нашёл такой аккаунт Minecraft — обычно это опечатка в никнейме или отсутствие лицензии при online-mode. Отклоните заявку и попросите игрока подать новую с правильным ником.";
   } else if (failureKind === "rejected") {

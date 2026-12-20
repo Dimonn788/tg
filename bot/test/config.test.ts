@@ -83,6 +83,14 @@ describe("loadConfig", () => {
     assert.deepEqual(storage, { driver: "file", dataFile: path.resolve(process.cwd(), "./custom/state.json") });
   });
 
+  it("настраивает команду добавления в вайтлист и проверяет шаблон", () => {
+    assert.equal(loadConfig({ ...baseEnv }).rcon.addCommand, "whitelist add {nickname}");
+    const offline = loadConfig({ ...baseEnv, RCON_ADD_COMMAND: "offlinewhitelist add {nickname}" });
+    assert.equal(offline.rcon.addCommand, "offlinewhitelist add {nickname}");
+    assert.throws(() => loadConfig({ ...baseEnv, RCON_ADD_COMMAND: "offlinewhitelist add Alex" }), /\{nickname\}/);
+    assert.throws(() => loadConfig({ ...baseEnv, RCON_ADD_COMMAND: "owl add {nickname}\nstop" }), /одной строкой/);
+  });
+
   it("проверяет STORAGE_DRIVER и отсутствие строки подключения", () => {
     assert.throws(() => loadStorageConfig({ STORAGE_DRIVER: "redis" }), /«file» или «postgres»/);
     assert.throws(() => loadStorageConfig({ STORAGE_DRIVER: "postgres" }), /строка подключения не задана/);

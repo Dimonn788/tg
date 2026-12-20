@@ -55,7 +55,13 @@ export function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     botToken: "123456:TEST_TOKEN_FOR_UNIT_TESTS_ONLY",
     adminIds: [ADMIN_ONE_ID, ADMIN_TWO_ID],
-    rcon: { host: "rcon.test", port: 25575, password: "test-password", timeoutMs: 1000 },
+    rcon: {
+      host: "rcon.test",
+      port: 25575,
+      password: "test-password",
+      timeoutMs: 1000,
+      addCommand: "whitelist add {nickname}",
+    },
     serverAddress: "moscow-3.cloudblaze.org:20843",
     port: 8080,
     healthHost: "127.0.0.1",

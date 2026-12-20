@@ -17,6 +17,8 @@ export interface RconConfig {
   port: number;
   password: string;
   timeoutMs: number;
+  /** RCON command template for adding a player; {nickname} is replaced with the application nickname. */
+  addCommand: string;
 }
 
 export type StorageConfig =
@@ -92,7 +94,15 @@ export function loadRconConfig(env: NodeJS.ProcessEnv = process.env): RconConfig
   const port = parsePositiveInt(env.RCON_PORT, 25575, "RCON_PORT", 1, 65535);
   const timeoutMs = parsePositiveInt(env.RCON_TIMEOUT_MS, 8000, "RCON_TIMEOUT_MS", 500, 60000);
 
-  return { host, port, password, timeoutMs };
+  const addCommand = (env.RCON_ADD_COMMAND ?? "").trim() || "whitelist add {nickname}";
+  if (/[\r\n]/.test(addCommand)) {
+    throw new ConfigError("RCON_ADD_COMMAND должен быть одной строкой без переносов.");
+  }
+  if (!addCommand.includes("{nickname}")) {
+    throw new ConfigError("RCON_ADD_COMMAND должен содержать {nickname}, например: whitelist add {nickname}.");
+  }
+
+  return { host, port, password, timeoutMs, addCommand };
 }
 
 /**
