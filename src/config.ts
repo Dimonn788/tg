@@ -14,4 +14,6 @@ export const siteConfig = {
   refreshMs: 30_000,
   requestTimeoutMs: 25_000,
   botUrl: isValidBotUrl ? rawBotUrl : "",
+  /** Переключатель плашки MusksApps: true — показывать, false — скрыть (код плашки остаётся в проекте). */
+  showMusksAppsNotice: false,
 };

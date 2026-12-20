@@ -957,7 +957,7 @@ export default function App() {
         <ConnectSection status={status} />
       </main>
       <SiteFooter />
-      {isMusksAppsEntry() ? null : <PaymentNotice />}
+      {siteConfig.showMusksAppsNotice && !isMusksAppsEntry() ? <PaymentNotice /> : null}
     </div>
   );
 }
