@@ -1,6 +1,8 @@
 import { config as loadEnv } from "dotenv";
+import { webhookCallback } from "grammy";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { createBot } from "./bot.js";
-import { ConfigError, loadConfig, type AppConfig } from "./config.js";
+import { ConfigError, WEBHOOK_PATH, loadConfig, type AppConfig } from "./config.js";
 import { startHealthServer } from "./health.js";
 import { PostgresStore } from "./postgres-store.js";
 import { RconWhitelistGateway } from "./rcon.js";
@@ -19,6 +21,14 @@ function createStore(config: AppConfig): Store {
   return new FileStore(config.storage.dataFile);
 }
 
+function pathnameOf(url: string | undefined): string {
+  try {
+    return new URL(url ?? "/", "http://localhost").pathname;
+  } catch {
+    return "/";
+  }
+}
+
 async function main(): Promise<void> {
   let config: AppConfig;
   try {
@@ -32,13 +42,42 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  const mode = config.mode;
   let polling = false;
+  let webhookReady = false;
+  let webhookHandler: ((request: IncomingMessage, response: ServerResponse) => Promise<void>) | undefined;
+
   const health = await startHealthServer({
     port: config.port,
     host: config.healthHost,
-    getStatus: () => ({ polling }),
+    getStatus: () => ({
+      polling,
+      mode,
+      ...(mode === "webhook" ? { webhookReady } : {}),
+    }),
+    onRequest: async (request, response) => {
+      if (mode !== "webhook" || request.method !== "POST" || pathnameOf(request.url) !== WEBHOOK_PATH) {
+        return false;
+      }
+      if (!webhookHandler) {
+        response.writeHead(503, {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "retry-after": "3",
+        });
+        response.end(JSON.stringify({ ok: false, error: "webhook_starting" }));
+        return true;
+      }
+      await webhookHandler(request, response);
+      return true;
+    },
   });
   console.log(`HTTP health: http://${config.healthHost}:${health.port}/`);
+  console.log(
+    mode === "webhook"
+      ? `Режим: webhook (подходит для бесплатного Layero Free — контейнер просыпается от сообщений Telegram)`
+      : "Режим: long polling (нужен Always On на Layero или локальный запуск)",
+  );
 
   const store = createStore(config);
   console.log(
@@ -49,6 +88,10 @@ async function main(): Promise<void> {
 
   let bot: ReturnType<typeof createBot> | undefined;
   let stopping = false;
+  let resolveStop: (() => void) | undefined;
+  const waitForStop = new Promise<void>((resolve) => {
+    resolveStop = resolve;
+  });
 
   try {
     // With PostgreSQL this also waits for the leader lock during a Layero deploy.
@@ -69,17 +112,50 @@ async function main(): Promise<void> {
       stopping = true;
       polling = false;
       console.log(`Получен ${signal}, останавливаю бота…`);
-      void bot?.stop();
+      if (mode === "webhook") {
+        resolveStop?.();
+      } else {
+        void bot?.stop();
+      }
     };
     process.once("SIGINT", () => stop("SIGINT"));
     process.once("SIGTERM", () => stop("SIGTERM"));
 
-    polling = true;
-    await bot.start({ allowed_updates: ["message", "callback_query"] });
-    polling = false;
-    console.log("Polling остановлен.");
+    if (mode === "webhook") {
+      const webhookUrl = config.webhookUrl;
+      const webhookSecret = config.webhookSecret;
+      if (!webhookUrl || !webhookSecret) {
+        throw new ConfigError("Webhook-режим запущен без WEBHOOK_URL или секрета.");
+      }
+
+      // Replaces any old polling/webhook state in Telegram. The secret is derived from BOT_TOKEN
+      // (or taken from WEBHOOK_SECRET) and checked on every incoming POST.
+      await bot.api.setWebhook(webhookUrl, {
+        secret_token: webhookSecret,
+        allowed_updates: ["message", "callback_query"],
+        drop_pending_updates: false,
+      });
+      webhookHandler = webhookCallback(bot, "http", {
+        secretToken: webhookSecret,
+        timeoutMilliseconds: 55000,
+        onTimeout: "return",
+      });
+      webhookReady = true;
+      console.log(`Webhook установлен: ${webhookUrl}`);
+      await waitForStop;
+      webhookReady = false;
+      console.log("Webhook остановлен.");
+    } else {
+      // Switching from webhook mode back to polling must remove the webhook first.
+      await bot.api.deleteWebhook({ drop_pending_updates: false });
+      polling = true;
+      await bot.start({ allowed_updates: ["message", "callback_query"] });
+      polling = false;
+      console.log("Polling остановлен.");
+    }
   } finally {
     polling = false;
+    webhookReady = false;
     await store.close().catch((error) => console.error(`Ошибка закрытия хранилища: ${errorMessage(error)}`));
     await health.close().catch(() => undefined);
   }

@@ -60,6 +60,9 @@ export function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     port: 8080,
     healthHost: "127.0.0.1",
     storage: { driver: "file", dataFile: path.join(createTempDir(), "state.json") },
+    mode: "polling",
+    webhookUrl: null,
+    webhookSecret: null,
     ...overrides,
   };
 }

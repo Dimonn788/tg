@@ -75,4 +75,45 @@ describe("loadConfig", () => {
     assert.throws(() => loadConfig({ ...baseEnv, PORT: "abc" }), /PORT должна быть целым числом/);
     assert.throws(() => loadConfig({ ...baseEnv, PORT: "70000" }), /PORT должна быть числом/);
   });
+
+  it("включает webhook-режим при заданном WEBHOOK_URL и строит стабильный секрет", () => {
+    const config = loadConfig({
+      ...baseEnv,
+      WEBHOOK_URL: "https://horiz4n-bot.layero.app/",
+      LAYERO_DATABASE_URL: "postgresql://user:pass@db.layero.ru:5432/base?sslmode=require",
+    });
+    assert.equal(config.mode, "webhook");
+    assert.equal(config.webhookUrl, "https://horiz4n-bot.layero.app/telegram/webhook");
+    assert.match(config.webhookSecret ?? "", /^[a-f0-9]{48}$/);
+
+    const same = loadConfig({ ...baseEnv, WEBHOOK_URL: "https://horiz4n-bot.layero.app" });
+    assert.equal(same.webhookSecret, config.webhookSecret);
+    assert.equal(loadConfig({ ...baseEnv }).mode, "polling");
+  });
+
+  it("не дублирует путь webhook и поддерживает явные BOT_MODE и WEBHOOK_SECRET", () => {
+    const config = loadConfig({
+      ...baseEnv,
+      WEBHOOK_URL: "https://horiz4n-bot.layero.app/telegram/webhook",
+      WEBHOOK_SECRET: "my_super_secret_token_123",
+    });
+    assert.equal(config.webhookUrl, "https://horiz4n-bot.layero.app/telegram/webhook");
+    assert.equal(config.webhookSecret, "my_super_secret_token_123");
+
+    const polling = loadConfig({ ...baseEnv, WEBHOOK_URL: "https://horiz4n-bot.layero.app", BOT_MODE: "polling" });
+    assert.equal(polling.mode, "polling");
+    assert.equal(polling.webhookUrl, null);
+    assert.equal(polling.webhookSecret, null);
+  });
+
+  it("отклоняет некорректный webhook-конфиг", () => {
+    assert.throws(() => loadConfig({ ...baseEnv, WEBHOOK_URL: "http://horiz4n-bot.layero.app" }), /https/);
+    assert.throws(() => loadConfig({ ...baseEnv, WEBHOOK_URL: "не ссылка" }), /корректным https-адресом/);
+    assert.throws(() => loadConfig({ ...baseEnv, BOT_MODE: "webhook" }), /WEBHOOK_URL не задан/);
+    assert.throws(() => loadConfig({ ...baseEnv, BOT_MODE: "unknown" }), /«polling» или «webhook»/);
+    assert.throws(
+      () => loadConfig({ ...baseEnv, WEBHOOK_URL: "https://bot.layero.app", WEBHOOK_SECRET: "short" }),
+      /WEBHOOK_SECRET/,
+    );
+  });
 });

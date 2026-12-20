@@ -1,4 +1,9 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
+
+export type BotMode = "polling" | "webhook";
+
+export const WEBHOOK_PATH = "/telegram/webhook";
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -27,6 +32,34 @@ export interface AppConfig {
   port: number;
   healthHost: string;
   storage: StorageConfig;
+  /** "polling" needs an always-on process; "webhook" works on Layero Free and wakes on Telegram requests. */
+  mode: BotMode;
+  webhookUrl: string | null;
+  webhookSecret: string | null;
+}
+
+export function normalizeWebhookUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) throw new ConfigError("WEBHOOK_URL не задан.");
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new ConfigError(
+      "WEBHOOK_URL должен быть корректным https-адресом проекта бота, например https://my-bot.layero.app.",
+    );
+  }
+  if (parsed.protocol !== "https:") {
+    throw new ConfigError("WEBHOOK_URL должен начинаться с https:// (Telegram принимает webhook только по HTTPS).");
+  }
+  parsed.hash = "";
+  parsed.search = "";
+  let pathname = parsed.pathname.replace(/\/+$/, "");
+  if (!pathname.endsWith(WEBHOOK_PATH)) {
+    pathname = `${pathname}${WEBHOOK_PATH}`;
+  }
+  parsed.pathname = pathname;
+  return parsed.toString();
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number | undefined, name: string, min: number, max: number): number {
@@ -125,6 +158,36 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = parsePositiveInt(env.PORT, 8080, "PORT", 1, 65535);
   const healthHost = (env.HEALTH_HOST ?? "").trim() || "0.0.0.0";
 
+  const rawMode = (env.BOT_MODE ?? "").trim().toLowerCase();
+  if (rawMode && rawMode !== "polling" && rawMode !== "webhook") {
+    throw new ConfigError("BOT_MODE должен быть «polling» или «webhook».");
+  }
+  const rawWebhookUrl = (env.WEBHOOK_URL ?? "").trim();
+  const mode: BotMode = rawMode === "webhook" || (!rawMode && rawWebhookUrl) ? "webhook" : "polling";
+
+  let webhookUrl: string | null = null;
+  let webhookSecret: string | null = null;
+  if (mode === "webhook") {
+    if (!rawWebhookUrl) {
+      throw new ConfigError(
+        "BOT_MODE=webhook, но WEBHOOK_URL не задан. Укажите публичный адрес проекта бота на Layero, например https://my-bot.layero.app.",
+      );
+    }
+    webhookUrl = normalizeWebhookUrl(rawWebhookUrl);
+    const providedSecret = (env.WEBHOOK_SECRET ?? "").trim();
+    if (providedSecret) {
+      if (!/^[A-Za-z0-9_-]{16,256}$/.test(providedSecret)) {
+        throw new ConfigError(
+          "WEBHOOK_SECRET должен содержать от 16 до 256 символов: латинские буквы, цифры, «_» и «-».",
+        );
+      }
+      webhookSecret = providedSecret;
+    } else {
+      // Telegram accepts A-Z, a-z, 0-9, _ and - in secret_token. Derive a stable secret from the token.
+      webhookSecret = createHash("sha256").update(`horiz4nsmp-webhook:${botToken}`).digest("hex").slice(0, 48);
+    }
+  }
+
   return {
     botToken,
     adminIds,
@@ -133,5 +196,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port,
     healthHost,
     storage: loadStorageConfig(env),
+    mode,
+    webhookUrl,
+    webhookSecret,
   };
 }
