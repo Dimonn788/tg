@@ -2,10 +2,11 @@ import { config as loadEnv } from "dotenv";
 import { webhookCallback } from "grammy";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createBot } from "./bot.js";
-import { ConfigError, WEBHOOK_PATH, loadConfig, type AppConfig } from "./config.js";
+import { ConfigError, WEBHOOK_PATH, loadConfig, parseServerAddress, type AppConfig } from "./config.js";
 import { startHealthServer } from "./health.js";
 import { PostgresStore } from "./postgres-store.js";
 import { RconWhitelistGateway } from "./rcon.js";
+import { ServerStatusService } from "./status.js";
 import { FileStore, type Store } from "./store.js";
 
 loadEnv({ quiet: true });
@@ -47,6 +48,14 @@ async function main(): Promise<void> {
   let webhookReady = false;
   let webhookHandler: ((request: IncomingMessage, response: ServerResponse) => Promise<void>) | undefined;
 
+  const serverAddress = parseServerAddress(config.serverAddress);
+  const statusService = new ServerStatusService({
+    host: serverAddress.host,
+    port: serverAddress.port,
+    address: config.serverAddress,
+    rcon: config.rcon,
+  });
+
   const health = await startHealthServer({
     port: config.port,
     host: config.healthHost,
@@ -56,7 +65,48 @@ async function main(): Promise<void> {
       ...(mode === "webhook" ? { webhookReady } : {}),
     }),
     onRequest: async (request, response) => {
-      if (mode !== "webhook" || request.method !== "POST" || pathnameOf(request.url) !== WEBHOOK_PATH) {
+      const pathname = pathnameOf(request.url);
+
+      if (pathname === "/api/status") {
+        const corsHeaders = {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET, OPTIONS",
+          "access-control-allow-headers": "Content-Type",
+        };
+        if (request.method === "OPTIONS") {
+          response.writeHead(204, corsHeaders);
+          response.end();
+          return true;
+        }
+        if (request.method !== "GET") {
+          response.writeHead(405, {
+            ...corsHeaders,
+            "content-type": "application/json; charset=utf-8",
+            allow: "GET, OPTIONS",
+          });
+          response.end(JSON.stringify({ ok: false, error: "method_not_allowed" }));
+          return true;
+        }
+        try {
+          const status = await statusService.getStatus();
+          response.writeHead(200, {
+            ...corsHeaders,
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+          });
+          response.end(JSON.stringify(status));
+        } catch {
+          response.writeHead(500, {
+            ...corsHeaders,
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+          });
+          response.end(JSON.stringify({ ok: false, error: "status_unavailable" }));
+        }
+        return true;
+      }
+
+      if (mode !== "webhook" || request.method !== "POST" || pathname !== WEBHOOK_PATH) {
         return false;
       }
       if (!webhookHandler) {
@@ -73,6 +123,7 @@ async function main(): Promise<void> {
     },
   });
   console.log(`HTTP health: http://${config.healthHost}:${health.port}/`);
+  console.log("Status API: GET /api/status (для сайта)");
   console.log(
     mode === "webhook"
       ? `Режим: webhook (подходит для бесплатного Layero Free — контейнер просыпается от сообщений Telegram)`

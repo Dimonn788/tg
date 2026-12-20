@@ -40,6 +40,26 @@ export interface AppConfig {
   webhookSecret: string | null;
 }
 
+export function parseServerAddress(address: string): { host: string; port: number } {
+  const value = address.trim();
+  const separator = value.lastIndexOf(":");
+  let host = value;
+  let port = 25565;
+  if (separator === 0) {
+    throw new ConfigError("SERVER_ADDRESS должен быть в формате host:port, например moscow-3.cloudblaze.org:20843.");
+  }
+  if (separator > 0) {
+    host = value.slice(0, separator).trim();
+    const rawPort = value.slice(separator + 1).trim();
+    if (!/^\d+$/.test(rawPort)) throw new ConfigError("SERVER_ADDRESS должен быть в формате host:port, например moscow-3.cloudblaze.org:20843.");
+    port = Number(rawPort);
+  }
+  if (!host || /\s/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ConfigError("SERVER_ADDRESS должен быть в формате host:port, например moscow-3.cloudblaze.org:20843.");
+  }
+  return { host, port };
+}
+
 export function normalizeWebhookUrl(raw: string): string {
   const value = raw.trim();
   if (!value) throw new ConfigError("WEBHOOK_URL не задан.");
@@ -184,6 +204,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const rcon = loadRconConfig(env);
   const serverAddress = (env.SERVER_ADDRESS ?? "").trim() || `${rcon.host}:25565`;
+  parseServerAddress(serverAddress);
   const port = parsePositiveInt(env.PORT, 8080, "PORT", 1, 65535);
   const healthHost = (env.HEALTH_HOST ?? "").trim() || "0.0.0.0";
 

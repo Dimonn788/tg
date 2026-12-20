@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { ConfigError, loadConfig, loadStorageConfig, normalizeDatabaseUrl } from "../src/config.js";
+import { ConfigError, loadConfig, loadStorageConfig, normalizeDatabaseUrl, parseServerAddress } from "../src/config.js";
 
 const baseEnv: NodeJS.ProcessEnv = {
   BOT_TOKEN: "123456789:AA_TEST_TOKEN_FOR_CONFIG_TESTS",
@@ -89,6 +89,17 @@ describe("loadConfig", () => {
     assert.equal(offline.rcon.addCommand, "offlinewhitelist add {nickname}");
     assert.throws(() => loadConfig({ ...baseEnv, RCON_ADD_COMMAND: "offlinewhitelist add Alex" }), /\{nickname\}/);
     assert.throws(() => loadConfig({ ...baseEnv, RCON_ADD_COMMAND: "owl add {nickname}\nstop" }), /одной строкой/);
+  });
+
+  it("разбирает SERVER_ADDRESS для пинга сервера и проверяет формат", () => {
+    assert.deepEqual(parseServerAddress("moscow-3.cloudblaze.org:20843"), {
+      host: "moscow-3.cloudblaze.org",
+      port: 20843,
+    });
+    assert.deepEqual(parseServerAddress("play.example.com"), { host: "play.example.com", port: 25565 });
+    assert.throws(() => parseServerAddress("play.example.com:abc"), /host:port/);
+    assert.throws(() => parseServerAddress("play.example.com:70000"), /host:port/);
+    assert.throws(() => parseServerAddress(":25565"), /host:port/);
   });
 
   it("проверяет STORAGE_DRIVER и отсутствие строки подключения", () => {

@@ -1,35 +1,48 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { fetchServerStatus, readCachedStatus, writeCachedStatus } from "./api";
 import { siteConfig } from "./config";
-import { faq, mapRows, rules, steps, type IconName } from "./content";
+import {
+  clampPercent,
+  formatClock,
+  formatMb,
+  formatNumber,
+  tpsStatus,
+} from "./format";
+import type { ServerStatus } from "./types";
+
+type IconName =
+  | "copy"
+  | "check"
+  | "refresh"
+  | "arrow"
+  | "users"
+  | "gauge"
+  | "cpu"
+  | "ram"
+  | "disk"
+  | "bolt"
+  | "clock"
+  | "activity"
+  | "send"
+  | "server";
 
 const iconPaths: Record<IconName, ReactNode> = {
-  chat: <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />,
-  form: (
-    <>
-      <rect x="5" y="3" width="14" height="18" rx="2.5" />
-      <path d="M9 8h6M9 12h6M9 16h3.5" />
-    </>
-  ),
-  key: (
-    <>
-      <circle cx="8" cy="15" r="4" />
-      <path d="m10.9 12.1 8.6-8.6M16.5 6.5l3 3M13.8 9.2l2.2 2.2" />
-    </>
-  ),
-  check: <path d="m5 12.5 4.4 4.4L19 6.8" />,
-  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   copy: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2.2" />
       <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
     </>
   ),
-  shield: (
+  check: <path d="m5 12.5 4.4 4.4L19 6.8" />,
+  refresh: (
     <>
-      <path d="M12 3 4.5 6v5.4c0 4.4 3 8.2 7.5 9.6 4.5-1.4 7.5-5.2 7.5-9.6V6L12 3Z" />
-      <path d="m8.8 12.1 2.2 2.2 4.2-4.3" />
+      <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />
+      <path d="M4 4v4h4" />
+      <path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" />
+      <path d="M20 20v-4h-4" />
     </>
   ),
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   users: (
     <>
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -37,7 +50,49 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
     </>
   ),
-  terminal: <path d="m4 17 6-6-6-6M12 19h8" />,
+  gauge: (
+    <>
+      <path d="M4.5 17a9 9 0 1 1 15 0" />
+      <path d="m12 13 4-4" />
+      <circle cx="12" cy="13" r="1.4" />
+    </>
+  ),
+  cpu: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="2.5" />
+      <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
+      <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+    </>
+  ),
+  ram: (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="2" />
+      <path d="M7 11v2M11 11v2M15 11v2M6 17v3M10 17v3M14 17v3M18 17v3" />
+    </>
+  ),
+  disk: (
+    <>
+      <ellipse cx="12" cy="5.5" rx="8" ry="2.8" />
+      <path d="M4 5.5v6c0 1.55 3.58 2.8 8 2.8s8-1.25 8-2.8v-6" />
+      <path d="M4 11.5v6c0 1.55 3.58 2.8 8 2.8s8-1.25 8-2.8v-6" />
+    </>
+  ),
+  bolt: <path d="M13 2 4.5 13.5H11L10 22l9-12h-6.5L13 2Z" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
+  activity: <path d="M2 12h4l2.5-7 5 14 2.5-7H22" />,
+  send: <path d="m21 3-9.5 9.5M21 3l-6.2 18-4.3-8.5L2 8.2 21 3Z" />,
+  server: (
+    <>
+      <rect x="3" y="4" width="18" height="7" rx="2" />
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <path d="M7 7.5h.01M7 16.5h.01M11 7.5h4M11 16.5h4" />
+    </>
+  ),
 };
 
 function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
@@ -61,29 +116,16 @@ function Icon({ name, size = 20, className }: { name: IconName; size?: number; c
 
 function LogoMark({ className }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 64 64" aria-hidden="true" shapeRendering="crispEdges">
-      <rect x="6" y="9" width="52" height="19" fill="#b8f26d" />
-      <rect x="6" y="9" width="16" height="19" fill="#d6ff96" />
-      <rect x="22" y="28" width="20" height="8" fill="#8bcf4c" />
-      <rect x="42" y="28" width="16" height="8" fill="#b8f26d" />
-      <rect x="6" y="28" width="16" height="8" fill="#6da53a" />
-      <rect x="6" y="36" width="52" height="20" fill="#7a5538" />
-      <rect x="6" y="36" width="16" height="20" fill="#9a6d49" />
-      <rect x="22" y="44" width="12" height="12" fill="#5c3f2a" />
-      <rect x="46" y="42" width="12" height="10" fill="#64452e" />
+    <svg className={className} viewBox="0 0 32 32" aria-hidden="true" shapeRendering="crispEdges">
+      <rect x="3" y="3" width="26" height="26" rx="4" fill="#120607" />
+      <rect x="7" y="7" width="5" height="18" fill="#ff2b2b" />
+      <rect x="20" y="7" width="5" height="18" fill="#ff2b2b" />
+      <rect x="12" y="13.5" width="8" height="5" fill="#ff5a45" />
+      <rect x="7" y="7" width="5" height="5" fill="#ff6a55" />
+      <rect x="20" y="20" width="5" height="5" fill="#a80d18" />
     </svg>
   );
 }
-
-const tileClass: Record<string, string> = {
-  G: "grass",
-  F: "forest",
-  W: "water",
-  S: "sand",
-  P: "path",
-  H: "roof",
-  L: "lantern",
-};
 
 type CopyState = "idle" | "copied" | "error";
 
@@ -94,15 +136,13 @@ async function copyToClipboard(value: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // Clipboard API может быть недоступен — ниже резервный способ.
+    // Fallback below.
   }
-
   const textarea = document.createElement("textarea");
   textarea.value = value;
   textarea.setAttribute("readonly", "");
   textarea.style.position = "fixed";
   textarea.style.opacity = "0";
-  textarea.style.pointerEvents = "none";
   document.body.appendChild(textarea);
   textarea.select();
   let copied = false;
@@ -115,7 +155,17 @@ async function copyToClipboard(value: string): Promise<boolean> {
   return copied;
 }
 
-function CopyButton({ value, compact = false }: { value: string; compact?: boolean }) {
+function CopyButton({
+  value,
+  compact = false,
+  dark = false,
+  label = "Копировать",
+}: {
+  value: string;
+  compact?: boolean;
+  dark?: boolean;
+  label?: string;
+}) {
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<number | undefined>(undefined);
 
@@ -127,402 +177,586 @@ function CopyButton({ value, compact = false }: { value: string; compact?: boole
   );
 
   const handleCopy = async () => {
-    const copied = await copyToClipboard(value);
-    setState(copied ? "copied" : "error");
+    const ok = await copyToClipboard(value);
+    setState(ok ? "copied" : "error");
     if (timer.current !== undefined) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState("idle"), 2200);
+    timer.current = window.setTimeout(() => setState("idle"), 2000);
   };
 
-  const label = state === "copied" ? "Скопировано" : state === "error" ? "Не удалось" : "Копировать";
+  const shown = state === "copied" ? "Скопировано" : state === "error" ? "Не удалось" : label;
   const ariaLabel =
-    state === "copied" ? "Адрес скопирован" : state === "error" ? "Не удалось скопировать адрес" : `Скопировать адрес ${value}`;
+    state === "copied"
+      ? "Адрес скопирован"
+      : state === "error"
+        ? "Не удалось скопировать адрес"
+        : `Скопировать адрес ${value}`;
 
   return (
     <button
       type="button"
-      className={`copy-btn${compact ? " copy-btn--compact" : ""}${state === "copied" ? " is-copied" : ""}${state === "error" ? " is-error" : ""}`}
+      className={`copy-btn${compact ? " copy-btn--compact" : ""}${dark ? " copy-btn--dark" : ""}${state === "copied" ? " is-copied" : ""}${state === "error" ? " is-error" : ""}`}
       onClick={handleCopy}
       aria-label={ariaLabel}
-      title={compact ? label : undefined}
+      title={compact ? shown : undefined}
     >
       <Icon name={state === "copied" ? "check" : "copy"} size={compact ? 18 : 17} />
-      <span className={compact ? "sr-only" : "copy-btn__label"} aria-live="polite">
-        {label}
-      </span>
-      {compact && state !== "idle" ? <span className="copy-btn__toast" role="status">{label}</span> : null}
+      <span className={compact ? "sr-only" : "copy-btn__label"}>{shown}</span>
     </button>
   );
 }
 
-function SiteHeader() {
-  const botUrl = siteConfig.botUrl;
-  const ctaHref = botUrl || "#how";
-  const ctaLabel = botUrl ? "Открыть бота" : "Как попасть";
+interface HistoryPoint {
+  t: number;
+  players: number | null;
+  tps: number | null;
+  cpu: number | null;
+  ram: number | null;
+  disk: number | null;
+}
 
+function pointFromStatus(status: ServerStatus, at?: number): HistoryPoint {
+  const parsed = new Date(status.checkedAt).getTime();
+  return {
+    t: Number.isFinite(parsed) ? parsed : (at ?? Date.now()),
+    players: status.online ? status.players.online : null,
+    tps: status.online && status.tps ? status.tps.tps1 : null,
+    cpu: status.online ? status.cpuPercent : null,
+    ram: status.online && status.ram ? status.ram.percent : null,
+    disk: status.online && status.disk ? status.disk.percent : null,
+  };
+}
+
+function Sparkline({ values, domain }: { values: Array<number | null>; domain?: [number, number] }) {
+  const width = 240;
+  const height = 56;
+  const pad = 8;
+  const finite = values.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+
+  const baseLine = (
+    <line x1="0" y1={height / 2} x2={width} y2={height / 2} className="sparkline__empty" />
+  );
+
+  if (finite.length === 0) {
+    return (
+      <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+        {baseLine}
+      </svg>
+    );
+  }
+
+  let min: number;
+  let max: number;
+  if (domain) {
+    [min, max] = domain;
+  } else {
+    min = Math.min(...finite);
+    max = Math.max(...finite);
+    if (max - min < 1e-6) {
+      const delta = Math.max(Math.abs(max) * 0.1, 1);
+      min -= delta;
+      max += delta;
+    }
+  }
+  const span = max - min || 1;
+  const stepX = values.length > 1 ? width / (values.length - 1) : width;
+
+  const segments: Array<Array<{ x: number; y: number }>> = [];
+  let current: Array<{ x: number; y: number }> = [];
+  const flush = () => {
+    if (current.length === 0) return;
+    if (current.length === 1) {
+      const point = current[0]!;
+      const left = Math.max(0, point.x - 4);
+      const right = Math.min(width, point.x + 4);
+      segments.push([
+        { x: left, y: point.y },
+        { x: right, y: point.y },
+      ]);
+    } else {
+      segments.push(current);
+    }
+    current = [];
+  };
+
+  values.forEach((value, index) => {
+    if (value === null || !Number.isFinite(value)) {
+      flush();
+      return;
+    }
+    const x = values.length > 1 ? index * stepX : width / 2;
+    const y = pad + (1 - Math.min(1, Math.max(0, (value - min) / span))) * (height - pad * 2);
+    current.push({ x, y });
+  });
+  flush();
+
+  return (
+    <svg className="sparkline" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="sparkGlow" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ff3b30" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#ff3b30" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {values.length < 2 ? baseLine : null}
+      {segments.map((segment, index) => (
+        <polyline
+          key={index}
+          points={segment.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ")}
+          className="sparkline__line"
+        />
+      ))}
+    </svg>
+  );
+}
+
+function StatusPill({ status, loading }: { status: ServerStatus | null; loading: boolean }) {
+  let tone: "online" | "offline" | "loading" = "loading";
+  let label = "Подключение…";
+  if (status) {
+    tone = status.online ? "online" : "offline";
+    label = status.online ? "Сервер онлайн" : "Сервер офлайн";
+  } else if (!loading) {
+    tone = "offline";
+    label = "Нет связи";
+  }
+  return (
+    <span className={`status-pill status-pill--${tone}`} role="status" aria-live="polite">
+      <span className="status-pill__dot" />
+      {label}
+    </span>
+  );
+}
+
+function MetricCard({
+  index,
+  label,
+  icon,
+  value,
+  unit,
+  badge,
+  badgeTone = "neutral",
+  detail,
+  percent,
+  values,
+  domain,
+  placeholder,
+}: {
+  index: string;
+  label: string;
+  icon: IconName;
+  value: string;
+  unit?: string;
+  badge?: string;
+  badgeTone?: "good" | "warn" | "bad" | "neutral";
+  detail: string;
+  percent: number;
+  values: Array<number | null>;
+  domain?: [number, number];
+  placeholder?: string;
+}) {
+  return (
+    <article className="metric-card">
+      <div className="metric-card__glow" aria-hidden="true" />
+      <header className="metric-card__head">
+        <span className="metric-card__icon">
+          <Icon name={icon} size={20} />
+        </span>
+        <span className="metric-card__label">{label}</span>
+        <span className="metric-card__index">{index}</span>
+      </header>
+
+      <div className="metric-card__value-row">
+        <span className="metric-card__value">{value}</span>
+        {unit ? <span className="metric-card__unit">{unit}</span> : null}
+      </div>
+
+      <div className="metric-card__meta">
+        <span className={`metric-card__badge metric-card__badge--${badgeTone}`}>{badge ?? "live"}</span>
+        <span className="metric-card__detail">{detail}</span>
+      </div>
+
+      <div
+        className="meter"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(percent)}
+      >
+        <span className="meter__fill" style={{ width: `${clampPercent(percent)}%` }} />
+      </div>
+
+      <div className="metric-card__chart">
+        <Sparkline values={values} domain={domain} />
+        {placeholder ? <span className="metric-card__placeholder">{placeholder}</span> : null}
+      </div>
+    </article>
+  );
+}
+
+function SiteHeader() {
   return (
     <header className="site-header">
       <div className="container site-header__inner">
         <a className="brand" href="#top" aria-label="Horiz4nSMP — наверх">
-          <span className="brand__mark">
-            <LogoMark />
-          </span>
+          <LogoMark className="brand__mark" />
           <span className="brand__text">
-            Horiz4n<span>SMP</span>
+            HORIZ4N<span>SMP</span>
           </span>
         </a>
 
-        <nav className="site-nav" aria-label="Основная навигация">
-          <a href="#server">Сервер</a>
-          <a href="#how">Как попасть</a>
-          <a href="#laws">Законы</a>
-          <a href="#faq">Вопросы</a>
+        <nav className="site-nav" aria-label="Навигация">
+          <a href="#status">Статус</a>
+          <a href="#metrics">Метрики</a>
+          <a href="#connect">Подключение</a>
         </nav>
 
-        <a
-          className="header-cta"
-          href={ctaHref}
-          {...(botUrl ? { target: "_blank", rel: "noreferrer" } : {})}
-        >
-          {ctaLabel}
-          <Icon name="arrow" size={16} />
-        </a>
+        <div className="site-header__actions">
+          <span className="live-tag" aria-hidden="true">
+            <span className="live-tag__dot" />
+            LIVE
+          </span>
+          {siteConfig.botUrl ? (
+            <a className="header-btn" href={siteConfig.botUrl} target="_blank" rel="noreferrer">
+              Заявка
+              <Icon name="arrow" size={15} />
+            </a>
+          ) : (
+            <a className="header-btn" href="#connect">
+              IP
+              <Icon name="arrow" size={15} />
+            </a>
+          )}
+        </div>
       </div>
     </header>
   );
 }
 
-function WorldCard() {
-  const tiles = mapRows.flatMap((row, y) =>
-    [...row].map((code, x) => {
-      const tone = (x * 3 + y * 5) % 4;
-      return (
-        <span
-          key={`${x}-${y}`}
-          className={`tile tile--${tileClass[code] ?? "grass"}${tone === 0 ? " tile--alt" : ""}`}
-          style={{ "--delay": `${((x * 7 + y * 3) % 13) / 10}s` } as CSSProperties}
-        />
-      );
-    }),
-  );
+function Hero({ status, loading }: { status: ServerStatus | null; loading: boolean }) {
+  const online = Boolean(status?.online);
+  const offline = Boolean(status && !status.online);
+  const onlinePlayers = online ? status!.players.online : null;
+  const maxPlayers = online ? status!.players.max : null;
+  const ringPercent = online && maxPlayers ? clampPercent((onlinePlayers ?? 0) / maxPlayers * 100) : 0;
+  const radius = 86;
+  const circumference = 2 * Math.PI * radius;
+  const dash = (ringPercent / 100) * circumference;
+  const names = online ? status!.players.names : [];
+
+  const caption = online
+    ? onlinePlayers === 1
+      ? "игрок в игре"
+      : "игроков в игре"
+    : offline
+      ? "сервер сейчас выключен"
+      : "подключаемся к серверу";
 
   return (
-    <div className="world-card">
-      <div className="world-card__bar">
-        <span className="world-card__window" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="world-card__path">horiz4nsmp / spawn</span>
-        <span className="world-card__pill">SMP</span>
-      </div>
-
-      <div className="world-card__map-wrap">
-        <div className="world-card__map" role="img" aria-label="Пиксельная карта мира Horiz4nSMP: лес, озеро, спавн и дом у озера">
-          {tiles}
-        </div>
-        <div className="map-label map-label--spawn">
-          <span className="map-label__dot" />
-          Спавн
-        </div>
-        <div className="map-label map-label--home">
-          <span className="map-label__dot map-label__dot--home" />
-          Дом у озера
-        </div>
-        <div className="map-compass" aria-hidden="true">
-          <span>N</span>
-          <i />
-        </div>
-      </div>
-
-      <div className="world-card__footer">
-        <div className="world-card__ip">
-          <span className="world-card__caption">IP сервера</span>
-          <code>{siteConfig.serverAddress}</code>
-        </div>
-        <CopyButton value={siteConfig.serverAddress} />
-      </div>
-    </div>
-  );
-}
-
-function Hero() {
-  const botUrl = siteConfig.botUrl;
-
-  return (
-    <section className="hero">
+    <section className="hero" id="status">
       <div className="container hero__grid">
         <div className="hero__copy">
-          <span className="eyebrow">
-            <span className="eyebrow__dot" />
-            Идёт набор · SMP · Java Edition
-          </span>
-
+          <span className="kicker">// LIVE MONITORING</span>
           <h1>
-            Новый мир начинается <span className="hero__accent">с одной заявки.</span>
+            Сервер под <span>контролем.</span>
           </h1>
-
           <p className="hero__lead">
-            Horiz4nSMP — SMP-сервер для тех, кто ценит честную игру и хорошую компанию. Заполните короткую анкету в
-            Telegram: администрация рассмотрит её, а после одобрения бот сам добавит ваш никнейм в вайтлист.
+            Онлайн, TPS, процессор, память и диск Horiz4nSMP — в одном месте. Данные приходят напрямую с сервера и
+            обновляются автоматически.
           </p>
 
-          <div className="hero__actions">
-            {botUrl ? (
-              <a className="btn btn--primary" href={botUrl} target="_blank" rel="noreferrer">
-                Подать заявку в Telegram
-                <Icon name="arrow" />
-              </a>
-            ) : (
-              <a className="btn btn--primary" href="#how">
-                Как попасть на сервер
-                <Icon name="arrow" />
-              </a>
-            )}
-            <a className="btn btn--ghost" href="#laws">
-              Законы сервера
-            </a>
+          <div className="hero__status-row">
+            <StatusPill status={status} loading={loading} />
+            <span className="hero__updated">
+              <Icon name="clock" size={15} />
+              {status ? `обновлено в ${formatClock(status.checkedAt)}` : "ждём первый ответ"}
+            </span>
           </div>
 
-          <ul className="hero__perks" aria-label="Преимущества заявки через бота">
-            <li>
-              <Icon name="check" size={17} />
-              Заявка за минуту
-            </li>
-            <li>
-              <Icon name="check" size={17} />
-              Ответ придёт в Telegram
-            </li>
-            <li>
-              <Icon name="check" size={17} />
-              Вайтлист автоматически
-            </li>
-          </ul>
+          <div className="hero__connect">
+            <div className="server-ip">
+              <span className="server-ip__label">IP сервера</span>
+              <code className="server-ip__value">{siteConfig.serverAddress}</code>
+            </div>
+            <CopyButton value={siteConfig.serverAddress} label="Копировать IP" />
+          </div>
+
+          <div className="hero__actions">
+            <a className="btn btn--primary" href="#metrics">
+              Смотреть метрики
+              <Icon name="arrow" size={18} />
+            </a>
+            {siteConfig.botUrl ? (
+              <a className="btn btn--ghost" href={siteConfig.botUrl} target="_blank" rel="noreferrer">
+                <Icon name="send" size={17} />
+                Заявка в Telegram
+              </a>
+            ) : (
+              <a className="btn btn--ghost" href="#connect">
+                Как подключиться
+              </a>
+            )}
+          </div>
         </div>
 
         <div className="hero__visual">
-          <div className="floating-chip floating-chip--top" aria-hidden="true">
-            <span className="floating-chip__prompt">$</span>
-            <code>whitelist add Alex_2026</code>
-            <span className="floating-chip__ok">OK</span>
+          <div className={`online-card${offline ? " online-card--offline" : ""}`}>
+            <div className="online-card__stripe" aria-hidden="true" />
+            <div className="online-card__head">
+              <span className="mono-label">// ONLINE NOW</span>
+              <StatusPill status={status} loading={loading} />
+            </div>
+
+            <div className="online-gauge">
+              <svg className="online-gauge__ring" viewBox="0 0 220 220" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ringGradient" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ff6a55" />
+                    <stop offset="55%" stopColor="#ff2b2b" />
+                    <stop offset="100%" stopColor="#9c0c16" />
+                  </linearGradient>
+                </defs>
+                <circle cx="110" cy="110" r={radius} className="online-gauge__track" />
+                <circle
+                  cx="110"
+                  cy="110"
+                  r={radius}
+                  className="online-gauge__progress"
+                  strokeDasharray={`${dash} ${circumference}`}
+                />
+              </svg>
+              <div className="online-gauge__center">
+                <span className="online-gauge__number">{onlinePlayers !== null ? onlinePlayers : offline ? "0" : "—"}</span>
+                <span className="online-gauge__max">{maxPlayers !== null ? `из ${maxPlayers}` : "игроков"}</span>
+              </div>
+            </div>
+
+            <p className="online-card__caption">{caption}</p>
+
+            <div className="online-card__players">
+              {online && names.length > 0 ? (
+                names.map((name) => (
+                  <span className="player-chip" key={name} title={name}>
+                    <span className="player-chip__avatar">{name.slice(0, 1).toUpperCase()}</span>
+                    {name}
+                  </span>
+                ))
+              ) : (
+                <span className="online-card__empty">
+                  {online ? "Сейчас на сервере никого нет" : offline ? "Загляни позже — сервер вернётся в сеть" : "Получаем список игроков…"}
+                </span>
+              )}
+            </div>
+
+            <div className="online-card__foot">
+              <span>
+                <Icon name="activity" size={14} />
+                ping: {online && status?.latencyMs !== null && status?.latencyMs !== undefined ? `${status.latencyMs} ms` : "—"}
+              </span>
+              <span>
+                <Icon name="server" size={14} />
+                {online && status?.version ? status.version : "Paper 1.21.11"}
+              </span>
+            </div>
           </div>
 
-          <WorldCard />
-
-          <div className="floating-chip floating-chip--bottom" aria-hidden="true">
-            <span className="floating-chip__pulse" />
-            <span>
-              <small>Заявка №014</small>
-              <strong>ждёт решения администрации</strong>
-            </span>
-          </div>
+          <div className="hero__hazard" aria-hidden="true" />
         </div>
       </div>
     </section>
   );
 }
 
-function ServerStrip() {
-  return (
-    <section className="server-strip" id="server" aria-label="Информация о сервере">
-      <div className="container">
-        <div className="server-strip__grid">
-          <div className="server-fact server-fact--address">
-            <span className="server-fact__icon">
-              <Icon name="terminal" />
-            </span>
-            <div className="server-fact__body">
-              <span className="server-fact__label">Адрес сервера</span>
-              <code className="server-fact__address">{siteConfig.serverAddress}</code>
-            </div>
-            <CopyButton value={siteConfig.serverAddress} compact />
-          </div>
+function MetricsSection({
+  status,
+  history,
+  loading,
+  error,
+  lastSuccessAt,
+  onRefresh,
+}: {
+  status: ServerStatus | null;
+  history: HistoryPoint[];
+  loading: boolean;
+  error: string | null;
+  lastSuccessAt: number | null;
+  onRefresh: () => void;
+}) {
+  const online = Boolean(status?.online);
+  const tps = online ? status!.tps : null;
+  const ram = online ? status!.ram : null;
+  const disk = online ? status!.disk : null;
+  const cpu = online ? status!.cpuPercent : null;
 
-          <div className="server-fact">
-            <span className="server-fact__icon">
-              <Icon name="shield" />
-            </span>
-            <div className="server-fact__body">
-              <span className="server-fact__label">Доступ</span>
-              <strong>По вайтлисту</strong>
-            </div>
-          </div>
+  const tpsValue = tps?.tps1 ?? null;
+  const tpsInfo = tpsStatus(tpsValue);
+  const cpuTone = cpu === null ? "neutral" : cpu >= 85 ? "bad" : cpu >= 60 ? "warn" : "good";
+  const ramTone = ram === null ? "neutral" : ram.percent >= 90 ? "bad" : ram.percent >= 75 ? "warn" : "good";
+  const diskTone = disk === null ? "neutral" : disk.percent >= 90 ? "bad" : disk.percent >= 80 ? "warn" : "good";
 
-          <div className="server-fact">
-            <span className="server-fact__icon">
-              <Icon name="users" />
-            </span>
-            <div className="server-fact__body">
-              <span className="server-fact__label">Платформа</span>
-              <strong>Minecraft Java</strong>
-            </div>
-          </div>
+  const missingHint = online ? "телеметрия недоступна" : "сервер офлайн";
 
-          <div className="server-fact">
-            <span className="server-fact__icon">
-              <Icon name="check" />
-            </span>
-            <div className="server-fact__body">
-              <span className="server-fact__label">Формат</span>
-              <strong>SMP / выживание</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function HowItWorks() {
-  const botUrl = siteConfig.botUrl;
+  let updateLabel = "ещё не обновлялось";
+  if (lastSuccessAt) updateLabel = `обновлено в ${formatClock(lastSuccessAt)}`;
+  if (loading) updateLabel = status ? "обновляем…" : "получаем данные…";
 
   return (
-    <section className="section how" id="how">
+    <section className="metrics section" id="metrics">
       <div className="container">
         <div className="section-head">
-          <div className="section-head__title">
-            <span className="kicker">Как попасть</span>
+          <div>
+            <span className="kicker">// METRICS</span>
             <h2>
-              От заявки до вайтлиста — <span className="section-head__soft">три шага</span>
+              Железо и <span>производительность</span>
             </h2>
           </div>
-          <p className="section-head__lead">
-            Без Google-форм и ручной переписки: весь путь проходит в Telegram, а команду на сервер бот отправляет сам.
-          </p>
-        </div>
-
-        <div className="steps">
-          {steps.map((step, index) => (
-            <article className="step-card" key={step.number}>
-              <div className="step-card__top">
-                <span className="step-card__icon">
-                  <Icon name={step.icon} size={24} />
-                </span>
-                <span className="step-card__num">{step.number}</span>
-              </div>
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-              <div className="step-card__meta">
-                <span className="step-card__meta-dot" />
-                {step.meta}
-              </div>
-              {index < steps.length - 1 ? (
-                <span className="step-card__arrow" aria-hidden="true">
-                  <Icon name="arrow" size={16} />
-                </span>
-              ) : null}
-            </article>
-          ))}
-        </div>
-
-        <div className="apply-panel" id="apply">
-          <div className="apply-panel__pattern" aria-hidden="true" />
-          <div className="apply-panel__content">
-            <span className="kicker kicker--dark">Заявка в Telegram</span>
-            <h3>Готовы начать?</h3>
-            <p>
-              Откройте бота <strong>«{siteConfig.botName}»</strong> и отправьте <code>/start</code>. Анкета займёт
-              около минуты, а результат придёт сообщением в этот же чат.
-            </p>
-          </div>
-          <div className="apply-panel__action">
-            {botUrl ? (
-              <a className="btn btn--dark" href={botUrl} target="_blank" rel="noreferrer">
-                Открыть бота
-                <Icon name="arrow" />
-              </a>
-            ) : (
-              <span className="btn btn--soon" aria-disabled="true">
-                Бот скоро появится
-              </span>
-            )}
-            <span className="apply-panel__note">
-              {botUrl ? "Откроется в Telegram" : "Ссылка появится здесь после запуска бота"}
-            </span>
+          <div className="section-head__side">
+            <span className="section-head__updated">{updateLabel}</span>
+            <button type="button" className="refresh-btn" onClick={onRefresh} disabled={loading}>
+              <Icon name="refresh" size={17} className={loading ? "is-spinning" : undefined} />
+              {loading ? "Обновляем" : "Обновить"}
+            </button>
           </div>
         </div>
-      </div>
-    </section>
-  );
-}
 
-function Laws() {
-  return (
-    <section className="section laws" id="laws">
-      <div className="container">
-        <div className="section-head">
-          <div className="section-head__title">
-            <span className="kicker">Правила мира</span>
-            <h2>Законы Horiz4nSMP</h2>
+        {error ? (
+          <div className="alert" role="alert">
+            <span className="alert__mark">!</span>
+            <div>
+              <strong>Не удалось получить свежие данные.</strong>
+              <p>
+                {status
+                  ? "Показан последний удачный снимок. Бот на Layero мог заснуть — повторим автоматически через 30 секунд."
+                  : "Бот на Layero мог заснуть или сайт ещё не связан с API. Попробуем ещё раз автоматически."}
+              </p>
+            </div>
+            <button type="button" className="alert__retry" onClick={onRefresh} disabled={loading}>
+              Повторить
+            </button>
           </div>
-          <p className="section-head__lead">
-            Базовый свод правил, который помогает играть спокойно и получать удовольствие от выживания. Администрация
-            может дополнять его — актуальная версия всегда опубликована здесь.
-          </p>
+        ) : null}
+
+        <div className="metrics-grid">
+          <MetricCard
+            index="01"
+            label="TPS"
+            icon="gauge"
+            value={tpsValue !== null ? formatNumber(tpsValue, 2) : "—"}
+            badge={tpsValue !== null ? tpsInfo.label : missingHint}
+            badgeTone={tpsInfo.level === "unknown" ? "neutral" : tpsInfo.level}
+            detail={
+              tps
+                ? `1 мин ${formatNumber(tps.tps1, 1)} · 5 мин ${formatNumber(tps.tps5, 1)} · 15 мин ${formatNumber(tps.tps15, 1)}`
+                : "тиков в секунду · максимум 20.0"
+            }
+            percent={tpsValue !== null ? clampPercent((tpsValue / 20) * 100) : 0}
+            values={history.map((point) => point.tps)}
+            domain={[0, 20]}
+          />
+
+          <MetricCard
+            index="02"
+            label="CPU"
+            icon="cpu"
+            value={cpu !== null ? formatNumber(cpu, 1) : "—"}
+            unit={cpu !== null ? "%" : undefined}
+            badge={cpu !== null ? (cpu >= 85 ? "высокая" : cpu >= 60 ? "средняя" : "низкая") : missingHint}
+            badgeTone={cpuTone}
+            detail={cpu !== null ? "загрузка процессора сервера" : "нужен плагин hstats"}
+            percent={cpu ?? 0}
+            values={history.map((point) => point.cpu)}
+            domain={[0, 100]}
+          />
+
+          <MetricCard
+            index="03"
+            label="RAM"
+            icon="ram"
+            value={ram !== null ? formatNumber(ram.percent, 1) : "—"}
+            unit={ram !== null ? "%" : undefined}
+            badge={ram !== null ? (ram.percent >= 90 ? "мало памяти" : ram.percent >= 75 ? "под нагрузкой" : "в норме") : missingHint}
+            badgeTone={ramTone}
+            detail={ram !== null ? `${formatMb(ram.usedMb)} из ${formatMb(ram.totalMb)}` : "нужен плагин hstats"}
+            percent={ram?.percent ?? 0}
+            values={history.map((point) => point.ram)}
+            domain={[0, 100]}
+          />
+
+          <MetricCard
+            index="04"
+            label="DISK"
+            icon="disk"
+            value={disk !== null ? formatNumber(disk.percent, 1) : "—"}
+            unit={disk !== null ? "%" : undefined}
+            badge={disk !== null ? (disk.percent >= 90 ? "мало места" : disk.percent >= 80 ? "следить" : "в норме") : missingHint}
+            badgeTone={diskTone}
+            detail={disk !== null ? `${formatMb(disk.usedMb)} из ${formatMb(disk.totalMb)}` : "нужен плагин hstats"}
+            percent={disk?.percent ?? 0}
+            values={history.map((point) => point.disk)}
+            domain={[0, 100]}
+          />
         </div>
 
-        <div className="rules-grid">
-          {rules.map((rule) => (
-            <article className={`rule-card${rule.featured ? " rule-card--featured" : ""}`} key={rule.id}>
-              <div className="rule-card__top">
-                <span className="rule-card__id">{rule.id}</span>
-                <span className="rule-card__tag">{rule.tag}</span>
-              </div>
-              <h3>{rule.title}</h3>
-              <p>{rule.text}</p>
-              {rule.featured ? (
-                <span className="rule-card__emblem" aria-hidden="true">
-                  <Icon name="shield" size={132} />
-                </span>
-              ) : null}
-            </article>
-          ))}
-        </div>
-
-        <p className="rules-note">
-          <span className="rules-note__square" aria-hidden="true" />
-          Незнание правил не освобождает от ответственности. Спорные ситуации разбирает администрация по логам и
-          доказательствам.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function Faq() {
-  return (
-    <section className="section faq" id="faq">
-      <div className="container faq__grid">
-        <div className="faq__intro">
-          <span className="kicker">Вопросы</span>
-          <h2>Коротко о главном</h2>
-          <p>
-            Собрали ответы на самые частые вопросы о заявке, вайтлисте и правилах. Всё остальное можно уточнить у
-            администрации.
-          </p>
-          <div className="faq__note">
-            <span className="faq__note-icon">
-              <Icon name="chat" size={22} />
-            </span>
+        {online && status && !status.telemetry ? (
+          <div className="notice">
+            <Icon name="bolt" size={17} />
             <span>
-              <strong>Заявки рассматривают два администратора.</strong>
-              Каждый получает карточку с кнопками «Принять» и «Отклонить».
+              TPS и онлайн уже работают. CPU, RAM и диск появятся, когда на сервер установят плагин телеметрии{" "}
+              <code>Horiz4nStatus</code>.
             </span>
           </div>
-        </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
 
-        <div className="faq__list">
-          {faq.map((item, index) => (
-            <details className="faq-item" key={item.question} open={index === 0}>
-              <summary>
-                <span>{item.question}</span>
-                <span className="faq-item__toggle" aria-hidden="true" />
-              </summary>
-              <div className="faq-item__body">
-                <p>{item.answer}</p>
+function ConnectSection({ status }: { status: ServerStatus | null }) {
+  const online = Boolean(status?.online);
+  const facts = [
+    { label: "Статус", value: status ? (online ? "Онлайн" : "Офлайн") : "Подключение…" },
+    { label: "Игроков", value: online && status ? `${status.players.online} / ${status.players.max}` : "—" },
+    { label: "Пинг", value: online && status?.latencyMs !== null && status?.latencyMs !== undefined ? `${status.latencyMs} ms` : "—" },
+    { label: "MSPT", value: online && status?.mspt !== null && status?.mspt !== undefined ? `${formatNumber(status.mspt, 1)} ms` : "—" },
+  ];
+
+  return (
+    <section className="connect section" id="connect">
+      <div className="container">
+        <div className="connect-panel">
+          <div className="connect-panel__grid" aria-hidden="true" />
+          <div className="connect-panel__stripe" aria-hidden="true" />
+
+          <div className="connect-panel__main">
+            <span className="kicker kicker--ink">// CONNECT</span>
+            <h2>
+              Заходи на <span>Horiz4nSMP.</span>
+            </h2>
+            <p>
+              Minecraft Java Edition · прямое подключение. Скопируй адрес и добавь сервер в список любимых.
+            </p>
+
+            <div className="connect-address">
+              <code>{siteConfig.serverAddress}</code>
+              <CopyButton value={siteConfig.serverAddress} dark label="Скопировать" />
+            </div>
+
+            {siteConfig.botUrl ? (
+              <a className="btn btn--ink" href={siteConfig.botUrl} target="_blank" rel="noreferrer">
+                <Icon name="send" size={17} />
+                Подать заявку в Telegram
+              </a>
+            ) : null}
+          </div>
+
+          <div className="connect-panel__facts">
+            {facts.map((fact) => (
+              <div className="fact" key={fact.label}>
+                <span className="fact__label">{fact.label}</span>
+                <strong className="fact__value">{fact.value}</strong>
               </div>
-            </details>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -532,60 +766,91 @@ function Faq() {
 function SiteFooter() {
   return (
     <footer className="site-footer">
-      <div className="container site-footer__top">
-        <div className="site-footer__about">
-          <a className="brand" href="#top" aria-label="Horiz4nSMP — наверх">
-            <span className="brand__mark">
-              <LogoMark />
-            </span>
-            <span className="brand__text">
-              Horiz4n<span>SMP</span>
-            </span>
-          </a>
-          <p>Независимый SMP-сервер для спокойного выживания, больших проектов и хорошей компании.</p>
-        </div>
-
-        <div className="site-footer__col">
-          <span className="site-footer__title">Разделы</span>
-          <a href="#server">Сервер</a>
-          <a href="#how">Как попасть</a>
-          <a href="#laws">Законы</a>
-          <a href="#faq">Вопросы</a>
-        </div>
-
-        <div className="site-footer__col">
-          <span className="site-footer__title">Сервер</span>
-          <code className="site-footer__ip">{siteConfig.serverAddress}</code>
-          <span>Minecraft Java Edition</span>
-          <span>Вход по вайтлисту</span>
-        </div>
-      </div>
-
-      <div className="container site-footer__bottom">
-        <span>© 2026 Horiz4nSMP</span>
-        <span>
-          Minecraft — товарный знак Mojang Studios и Microsoft. Сервер не связан с Mojang Studios и не является
-          официальным продуктом Minecraft.
-        </span>
+      <div className="container site-footer__inner">
+        <a className="brand brand--footer" href="#top" aria-label="Horiz4nSMP — наверх">
+          <LogoMark className="brand__mark" />
+          <span className="brand__text">
+            HORIZ4N<span>SMP</span>
+          </span>
+        </a>
+        <p className="site-footer__note">
+          Live-мониторинг сервера. Minecraft — товарный знак Mojang Studios и Microsoft; сервер не является официальным
+          продуктом Minecraft.
+        </p>
+        <span className="site-footer__copy">© 2026 Horiz4nSMP</span>
       </div>
     </footer>
   );
 }
 
 export default function App() {
+  const cachedRef = useRef(readCachedStatus());
+  const [status, setStatus] = useState<ServerStatus | null>(cachedRef.current?.status ?? null);
+  const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(cachedRef.current?.savedAt ?? null);
+  const [history, setHistory] = useState<HistoryPoint[]>(() =>
+    cachedRef.current ? [pointFromStatus(cachedRef.current.status, cachedRef.current.savedAt)] : [],
+  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+
+  const loadStatus = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setLoading(true);
+    try {
+      const next = await fetchServerStatus(siteConfig.statusUrl, siteConfig.requestTimeoutMs);
+      setStatus(next);
+      setError(null);
+      setLastSuccessAt(Date.now());
+      writeCachedStatus(next);
+      const point = pointFromStatus(next);
+      setHistory((previous) => {
+        const last = previous[previous.length - 1];
+        if (last && last.t === point.t) return previous;
+        return [...previous.slice(-35), point];
+      });
+    } catch {
+      setError("status_unavailable");
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") void loadStatus();
+    };
+    const interval = window.setInterval(refreshIfVisible, siteConfig.refreshMs);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [loadStatus]);
+
   return (
     <div className="site" id="top">
-      <a className="skip-link" href="#main-content">
-        Перейти к содержанию
+      <a className="skip-link" href="#metrics">
+        Перейти к метрикам
       </a>
       <div className="page-backdrop" aria-hidden="true" />
       <SiteHeader />
-      <main id="main-content">
-        <Hero />
-        <ServerStrip />
-        <HowItWorks />
-        <Laws />
-        <Faq />
+      <main>
+        <Hero status={status} loading={loading} />
+        <MetricsSection
+          status={status}
+          history={history}
+          loading={loading}
+          error={error}
+          lastSuccessAt={lastSuccessAt}
+          onRefresh={() => void loadStatus()}
+        />
+        <ConnectSection status={status} />
       </main>
       <SiteFooter />
     </div>

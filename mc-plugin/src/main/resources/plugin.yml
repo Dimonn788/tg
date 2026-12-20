@@ -1,0 +1,11 @@
+name: Horiz4nStatus
+version: 1.0.0
+main: ru.horiz4n.status.Horiz4nStatusPlugin
+api-version: '1.21'
+description: RCON telemetry (TPS, CPU, RAM, Disk) for the Horiz4nSMP website
+author: Horiz4nSMP
+commands:
+  hstats:
+    description: Returns server metrics as one JSON line
+    usage: /hstats
+    aliases: [horiz4nstats]

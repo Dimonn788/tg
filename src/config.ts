@@ -1,9 +1,17 @@
+const rawStatusUrl = (import.meta.env.VITE_STATUS_API_URL ?? "").trim();
 const rawBotUrl = (import.meta.env.VITE_TELEGRAM_BOT_URL ?? "").trim();
-const isValidTelegramBotUrl = /^https:\/\/t\.me\/[A-Za-z0-9_]{4,64}\/?$/.test(rawBotUrl);
+
+const isValidBotUrl = /^https:\/\/t\.me\/[A-Za-z0-9_]{4,64}\/?$/.test(rawBotUrl);
 
 export const siteConfig = {
   serverName: "Horiz4nSMP",
   serverAddress: "moscow-3.cloudblaze.org:20843",
-  botName: "Регистрация на сервер Horiz4nSMP",
-  botUrl: isValidTelegramBotUrl ? rawBotUrl : "",
+  /**
+   * JSON API of the Telegram bot on Layero. If the bot project gets a different address,
+   * set VITE_STATUS_API_URL in Layero (or in a local .env) and redeploy the site.
+   */
+  statusUrl: rawStatusUrl || "https://all.layero.app/api/status",
+  refreshMs: 30_000,
+  requestTimeoutMs: 25_000,
+  botUrl: isValidBotUrl ? rawBotUrl : "",
 };
