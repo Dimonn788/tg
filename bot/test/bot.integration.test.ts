@@ -16,6 +16,7 @@ import {
   createTestStore,
   fillForm,
   makeConfig,
+  reachRulesStep,
   secondUser,
   silentLogger,
   submitApplication,
@@ -59,6 +60,7 @@ describe("Бот: полный сценарий заявки", () => {
       adequate: true,
       adequacy: 7,
       tgUsername: "@alex_tg",
+      rulesAccepted: true,
     });
     assert.equal(saved?.telegramUsername, "alex_tg");
 
@@ -75,6 +77,8 @@ describe("Бот: полный сценарий заявки", () => {
       assert.match(card.text ?? "", /Да/);
       assert.match(card.text ?? "", /7\/10/);
       assert.match(card.text ?? "", /@alex_tg/);
+      assert.match(card.text ?? "", /С правилами ознакомлен/);
+      assert.match(card.text ?? "", /https:\/\/horiz4nrules\.layero\.app\//);
       assert.match(card.text ?? "", /555001/);
       assert.match(card.text ?? "", /tg:\/\/user\?id=555001/);
       assert.deepEqual(
@@ -302,6 +306,34 @@ describe("Бот: полный сценарий заявки", () => {
     await updates.clickButton(adminTwo, cardTwo, "decide:accept:1");
     assert.equal((await store.getApplication(1))?.decidedBy, ADMIN_TWO_ID);
     assert.deepEqual(whitelist.calls, ["Alex_2026"]);
+  });
+
+  it("спрашивает про ознакомление с правилами со ссылкой и не пускает дальше без согласия", async () => {
+    const { store, telegram, updates } = await createWorld();
+
+    const rulesQuestion = await reachRulesStep(updates, telegram, testUser);
+    assert.equal((await store.getSession(USER_ID))?.step, "rules");
+    assert.match(rulesQuestion.text ?? "", /Ознакомились с правилами сервера\?/);
+    assert.match(rulesQuestion.text ?? "", /https:\/\/horiz4nrules\.layero\.app\//);
+    const buttons = telegram.buttons(rulesQuestion);
+    assert.ok(buttons.some((button) => button.url === "https://horiz4nrules.layero.app/" && /Открыть правила/.test(button.text)));
+    assert.ok(buttons.some((button) => button.callback_data === "form:rules:yes"));
+    assert.ok(buttons.some((button) => button.callback_data === "form:rules:no"));
+
+    await updates.clickButton(testUser, rulesQuestion, "form:rules:no");
+    assert.equal((await store.getSession(USER_ID))?.step, "rules");
+    assert.equal(telegram.findButton(rulesQuestion, "form:submit"), undefined);
+    assert.equal(telegram.callbackAnswers.at(-1)?.show_alert, true);
+    assert.match(telegram.callbackAnswers.at(-1)?.text ?? "", /Без ознакомления с правилами/);
+    assert.ok(telegram.findButton(rulesQuestion, "form:rules:yes"));
+
+    await updates.clickButton(testUser, rulesQuestion, "form:rules:yes");
+    const summary = telegram.lastMessage(USER_ID);
+    assert.equal((await store.getSession(USER_ID))?.step, "confirm");
+    assert.equal((await store.getSession(USER_ID))?.draft.rulesAccepted, true);
+    assert.ok(telegram.findButton(summary, "form:submit"));
+    assert.match(summary.text ?? "", /Ознакомились с правилами\?:/);
+    assert.match(summary.text ?? "", /https:\/\/horiz4nrules\.layero\.app\//);
   });
 
   it("проверяет ответы, поддерживает отмену и статус", async () => {

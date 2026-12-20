@@ -12,6 +12,7 @@ const form: ApplicationForm = {
   adequate: true,
   adequacy: 7,
   tgUsername: "@alex_tg",
+  rulesAccepted: true,
 };
 
 const admin = { id: 8007364621, name: "Владелец" };

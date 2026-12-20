@@ -13,6 +13,7 @@ import {
   NO_SESSION_TEXT,
   NON_TEXT_HINT,
   REJECTED_USER_TEXT,
+  RULES_URL,
   UNKNOWN_COMMAND_TEXT,
   WELCOME_INTRO,
   escapeHtml,
@@ -26,6 +27,7 @@ import {
   renderQuestion,
   renderRatingAnswer,
   renderRconFailure,
+  renderRulesAnswer,
   renderStatus,
   renderSummary,
 } from "./texts.js";
@@ -59,6 +61,14 @@ type Keyboard = InlineKeyboard;
 
 function adequateKeyboard(): Keyboard {
   return new InlineKeyboard().text("Да", "form:adequate:yes").text("Нет", "form:adequate:no");
+}
+
+function rulesKeyboard(): Keyboard {
+  return new InlineKeyboard()
+    .url("📖 Открыть правила", RULES_URL)
+    .row()
+    .text("✅ Да, ознакомился", "form:rules:yes")
+    .text("Нет", "form:rules:no");
 }
 
 function ratingKeyboard(): Keyboard {
@@ -524,6 +534,29 @@ export function createBot(config: AppConfig, deps: BotDependencies): Bot {
       return;
     }
 
+    if (data === "form:rules:yes" || data === "form:rules:no") {
+      if (session.step !== "rules") {
+        await answerCallback(ctx, "Этот шаг уже пройден.", true);
+        return;
+      }
+      if (data.endsWith(":no")) {
+        await answerCallback(
+          ctx,
+          "Без ознакомления с правилами заявку отправить нельзя. Откройте правила по ссылке выше и нажмите «Да, ознакомился».",
+          true,
+        );
+        return;
+      }
+      const draft: Draft = { ...session.draft, rulesAccepted: true };
+      await store.setSession(userId, "confirm", draft);
+      await answerCallback(ctx, "Отлично! Проверьте анкету перед отправкой.");
+
+      const text = `${renderRulesAnswer(true)}\n\n${renderSummary(draft)}`;
+      const edited = await editCard(ctx.api, chatId, messageId, text, confirmKeyboard(), logger);
+      if (!edited) await sendHtml(ctx.api, chatId, text, confirmKeyboard(), logger, "summary");
+      return;
+    }
+
     if (data === "form:restart") {
       if (session.step !== "confirm") {
         await answerCallback(ctx, "Кнопка устарела. Отправьте /start, чтобы начать заново.", true);
@@ -552,6 +585,15 @@ export function createBot(config: AppConfig, deps: BotDependencies): Bot {
     }
 
     if (data === "form:submit") {
+      // Drafts created before the rules step was added do not have rulesAccepted yet.
+      if (session.step === "confirm" && !isDraftComplete(session.draft)) {
+        await store.setSession(userId, "rules", session.draft);
+        await answerCallback(ctx, "Остался последний шаг: подтвердите, что ознакомились с правилами.", true);
+        const text = renderQuestion("rules");
+        const edited = await editCard(ctx.api, chatId, messageId, text, rulesKeyboard(), logger);
+        if (!edited) await sendHtml(ctx.api, chatId, text, rulesKeyboard(), logger, "question");
+        return;
+      }
       if (session.step !== "confirm" || !isDraftComplete(session.draft)) {
         await answerCallback(ctx, "Анкета ещё не заполнена. Ответьте на вопросы по порядку.", true);
         return;
@@ -747,11 +789,26 @@ export function createBot(config: AppConfig, deps: BotDependencies): Bot {
           return;
         }
         const nextDraft: Draft = { ...draft, tgUsername: result.value };
-        await store.setSession(from.id, "confirm", nextDraft);
-        await sendHtml(ctx.api, chat.id, renderSummary(nextDraft), confirmKeyboard(), logger, "summary");
+        await store.setSession(from.id, "rules", nextDraft);
+        await sendHtml(ctx.api, chat.id, renderQuestion("rules"), rulesKeyboard(), logger, "question");
         return;
       }
+      case "rules":
+        await sendHtml(
+          ctx.api,
+          chat.id,
+          `${BUTTONS_ONLY_HINT}\n\n${renderQuestion("rules")}`,
+          rulesKeyboard(),
+          logger,
+          "text",
+        );
+        return;
       case "confirm":
+        if (!isDraftComplete(draft)) {
+          await store.setSession(from.id, "rules", draft);
+          await sendHtml(ctx.api, chat.id, renderQuestion("rules"), rulesKeyboard(), logger, "question");
+          return;
+        }
         await sendHtml(
           ctx.api,
           chat.id,
@@ -774,7 +831,7 @@ export function createBot(config: AppConfig, deps: BotDependencies): Bot {
       return;
     }
     let hint = NON_TEXT_HINT;
-    if (session.step === "adequate" || session.step === "adequacy") hint = BUTTONS_ONLY_HINT;
+    if (session.step === "adequate" || session.step === "adequacy" || session.step === "rules") hint = BUTTONS_ONLY_HINT;
     else if (session.step === "confirm") hint = CONFIRM_BUTTONS_HINT;
     await sendHtml(ctx.api, chat.id, hint, undefined, logger, "non-text");
   });

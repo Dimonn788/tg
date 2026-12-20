@@ -104,6 +104,7 @@ export class FakeWhitelist implements WhitelistGateway {
 export interface FakeButton {
   text: string;
   callback_data?: string;
+  url?: string;
 }
 
 export interface FakeMarkup {
@@ -306,8 +307,8 @@ export interface SubmitOptions {
   tgUsername?: string;
 }
 
-/** Walks a user through the form from /start up to the confirmation card (without pressing "Отправить"). */
-export async function fillForm(
+/** Walks a user through the form from /start up to the rules question (without pressing "Да" or "Нет"). */
+export async function reachRulesStep(
   updates: UpdateFactory,
   telegram: FakeTelegram,
   user: User,
@@ -328,7 +329,23 @@ export async function fillForm(
     throw new Error("Не найдена кнопка оценки адекватности");
   }
   await updates.clickButton(user, ratingQuestion, rating);
-  const summary = await updates.sendText(user, options.tgUsername ?? "@alex_tg");
+  const rulesQuestion = await updates.sendText(user, options.tgUsername ?? "@alex_tg");
+  if (telegram.findButton(rulesQuestion, "form:rules:yes") === undefined) {
+    throw new Error("Не найдена кнопка подтверждения ознакомления с правилами");
+  }
+  return rulesQuestion;
+}
+
+/** Walks a user through the form from /start up to the confirmation card (without pressing "Отправить"). */
+export async function fillForm(
+  updates: UpdateFactory,
+  telegram: FakeTelegram,
+  user: User,
+  options: SubmitOptions = {},
+): Promise<FakeMessage> {
+  const rulesQuestion = await reachRulesStep(updates, telegram, user, options);
+  await updates.clickButton(user, rulesQuestion, "form:rules:yes");
+  const summary = telegram.lastMessage(user.id);
   if (!telegram.findButton(summary, "form:submit")) throw new Error("Не найдено меню подтверждения анкеты");
   return summary;
 }

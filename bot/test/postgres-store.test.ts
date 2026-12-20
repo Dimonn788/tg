@@ -14,6 +14,7 @@ const form: ApplicationForm = {
   adequate: true,
   adequacy: 8,
   tgUsername: "@alex_tg",
+  rulesAccepted: true,
 };
 
 const silent = { info: () => undefined, warn: () => undefined };

@@ -8,6 +8,8 @@ export interface ApplicationForm {
   adequate: boolean;
   adequacy: number;
   tgUsername: string;
+  /** True when the applicant confirmed reading the server rules. Optional for old applications. */
+  rulesAccepted?: boolean;
 }
 
 export type ApplicationStatus = "pending" | "accepted" | "rejected";
@@ -30,7 +32,15 @@ export interface Application {
   adminMessages: Record<string, number>;
 }
 
-export type SessionStep = "nickname" | "real_name" | "age" | "adequate" | "adequacy" | "tg_username" | "confirm";
+export type SessionStep =
+  | "nickname"
+  | "real_name"
+  | "age"
+  | "adequate"
+  | "adequacy"
+  | "tg_username"
+  | "rules"
+  | "confirm";
 
 export interface Draft {
   nickname?: string;
@@ -39,6 +49,7 @@ export interface Draft {
   adequate?: boolean;
   adequacy?: number;
   tgUsername?: string;
+  rulesAccepted?: boolean;
 }
 
 export interface Session {

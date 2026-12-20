@@ -4,6 +4,8 @@ export type QuestionStep = Exclude<SessionStep, "confirm">;
 
 export const SERVER_NAME = "Horiz4nSMP";
 
+export const RULES_URL = "https://horiz4nrules.layero.app/";
+
 export const WELCOME_INTRO = `<b>Добро пожаловать на ${SERVER_NAME}!</b>
 
 Здесь подают заявку на регистрацию на сервере. После отправки она уйдёт администрации, а результат придёт в этот чат.
@@ -16,6 +18,8 @@ export const HELP_TEXT = `<b>Как подать заявку</b>
 /status — узнать статус последней заявки
 /cancel — отменить заполнение
 /help — эта справка
+
+Правила сервера: ${RULES_URL}
 
 После отправки анкеты администрация получит кнопки «Принять» и «Отклонить». Если заявку одобрят, никнейм автоматически добавят в вайтлист сервера.`;
 
@@ -69,10 +73,11 @@ const STEP_NUMBERS: Record<QuestionStep, number> = {
   adequate: 4,
   adequacy: 5,
   tg_username: 6,
+  rules: 7,
 };
 
 export function renderQuestion(step: QuestionStep): string {
-  const header = `<i>Шаг ${STEP_NUMBERS[step]} из 6</i>\n\n`;
+  const header = `<i>Шаг ${STEP_NUMBERS[step]} из 7</i>\n\n`;
   switch (step) {
     case "nickname":
       return `${header}<b>Ваш никнейм:</b>\nЛатиница, цифры и «_», от 3 до 16 символов. Например: Steve_2026.`;
@@ -86,7 +91,13 @@ export function renderQuestion(step: QuestionStep): string {
       return `${header}<b>Как вы оцениваете себя по адекватности от 1 до 10?</b>\nВыберите оценку кнопкой ниже.`;
     case "tg_username":
       return `${header}<b>Ваш username в ТГ:</b>\nНапример: @username. Буквы, цифры и «_», от 5 символов. Знак @ можно не писать.`;
+    case "rules":
+      return `${header}<b>Ознакомились с правилами сервера?</b>\n\n📖 <a href="${RULES_URL}">${RULES_URL}</a>\n\nПрочитайте правила и нажмите «Да, ознакомился» — без этого заявку отправить нельзя.`;
   }
+}
+
+export function renderRulesAnswer(value: boolean): string {
+  return `<b>Ознакомились с правилами сервера?</b>\nОтвет: <b>${value ? `<a href="${RULES_URL}">Да</a>` : "Нет"}</b>`;
 }
 
 export function renderAdequateAnswer(value: boolean): string {
@@ -116,6 +127,7 @@ export function renderSummary(draft: Draft): string {
 <b>Считаете ли вы себя адекватным?:</b> ${yesNo(draft.adequate)}
 <b>Как вы оцениваете себя по адекватности от 1 до 10:</b> ${draft.adequacy === undefined ? "—" : `${draft.adequacy}/10`}
 <b>Ваш username в ТГ:</b> ${show(draft.tgUsername)}
+<b>Ознакомились с правилами?:</b> ${draft.rulesAccepted === true ? `<a href="${RULES_URL}">Да</a>` : "—"}
 
 Если всё верно, нажмите «Отправить».`;
 }
@@ -130,7 +142,8 @@ export function isDraftComplete(draft: Draft): draft is ApplicationForm {
     typeof draft.adequate === "boolean" &&
     typeof draft.adequacy === "number" &&
     typeof draft.tgUsername === "string" &&
-    draft.tgUsername.length > 0
+    draft.tgUsername.length > 0 &&
+    draft.rulesAccepted === true
   );
 }
 
@@ -146,6 +159,7 @@ function applicationFieldsHtml(application: Application): string {
     `<b>Считает ли себя адекватным?:</b> ${form.adequate ? "Да" : "Нет"}`,
     `<b>Оценка адекватности:</b> ${form.adequacy}/10`,
     `<b>Username в ТГ (анкета):</b> ${escapeHtml(form.tgUsername)}`,
+    `<b>С правилами ознакомлен:</b> ${form.rulesAccepted === true ? `<a href="${RULES_URL}">Да</a>` : form.rulesAccepted === false ? "Нет" : "—"}`,
     `<b>Профиль в Telegram:</b> ${profileLink}${telegramHandle} · ID <code>${userId}</code>`,
     `<b>Отправлена:</b> ${formatDateMoscow(application.createdAt)}`,
   ].join("\n");
