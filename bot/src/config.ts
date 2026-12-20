@@ -95,6 +95,25 @@ export function loadRconConfig(env: NodeJS.ProcessEnv = process.env): RconConfig
   return { host, port, password, timeoutMs };
 }
 
+/**
+ * Neon's default "Copy connection string" uses the pooled endpoint (host contains "-pooler.").
+ * PgBouncer transaction pooling does not support session-level advisory locks, which the bot
+ * uses to serialize deploys. Neon's direct endpoint is the same host without "-pooler", so we
+ * transparently switch to it. Other PostgreSQL URLs are returned unchanged.
+ */
+export function normalizeDatabaseUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    if (/-pooler\./i.test(url.hostname) && /\.neon\.tech$/i.test(url.hostname)) {
+      url.hostname = url.hostname.replace(/-pooler\./i, ".");
+      return url.toString();
+    }
+  } catch {
+    // Let node-postgres report malformed URLs with its own error message.
+  }
+  return raw;
+}
+
 export function loadStorageConfig(env: NodeJS.ProcessEnv = process.env): StorageConfig {
   const driver = (env.STORAGE_DRIVER ?? "").trim().toLowerCase();
   if (driver && driver !== "file" && driver !== "postgres") {
@@ -108,7 +127,7 @@ export function loadStorageConfig(env: NodeJS.ProcessEnv = process.env): Storage
   // Layero passes LAYERO_DATABASE_URL automatically once a database is connected to the project.
   // DATABASE_URL is supported for other PostgreSQL providers and for local runs.
   const databaseUrl = (env.LAYERO_DATABASE_URL ?? "").trim() || (env.DATABASE_URL ?? "").trim();
-  if (databaseUrl) return { driver: "postgres", databaseUrl };
+  if (databaseUrl) return { driver: "postgres", databaseUrl: normalizeDatabaseUrl(databaseUrl) };
 
   if (driver === "postgres") {
     throw new ConfigError(

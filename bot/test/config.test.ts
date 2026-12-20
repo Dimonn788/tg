@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { ConfigError, loadConfig, loadStorageConfig } from "../src/config.js";
+import { ConfigError, loadConfig, loadStorageConfig, normalizeDatabaseUrl } from "../src/config.js";
 
 const baseEnv: NodeJS.ProcessEnv = {
   BOT_TOKEN: "123456789:AA_TEST_TOKEN_FOR_CONFIG_TESTS",
@@ -46,6 +46,25 @@ describe("loadConfig", () => {
       DATABASE_URL: "postgresql://user:pass@localhost:5432/bot",
     });
     assert.deepEqual(storage, { driver: "postgres", databaseUrl: "postgresql://user:pass@localhost:5432/bot" });
+  });
+
+  it("переключает pooled-адрес Neon на direct, чтобы работали advisory-блокировки", () => {
+    const pooled =
+      "postgresql://neondb_owner:secret@ep-weathered-lake-bhor2qot-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+    const storage = loadStorageConfig({ NODE_ENV: "production", DATABASE_URL: pooled });
+    assert.equal(storage.driver, "postgres");
+    if (storage.driver === "postgres") {
+      const url = new URL(storage.databaseUrl);
+      assert.equal(url.hostname, "ep-weathered-lake-bhor2qot.c-10.eu-central-1.aws.neon.tech");
+      assert.equal(url.searchParams.get("sslmode"), "require");
+      assert.equal(url.username, "neondb_owner");
+      assert.equal(url.password, "secret");
+    }
+
+    const direct = "postgresql://user:pass@db.layero.ru:5432/base?sslmode=require";
+    assert.equal(normalizeDatabaseUrl(direct), direct);
+    const otherPooler = "postgresql://user:pass@pooler.example.com:6432/db";
+    assert.equal(normalizeDatabaseUrl(otherPooler), otherPooler);
   });
 
   it("в production без базы данных отказывается стартовать, чтобы не потерять заявки", () => {
