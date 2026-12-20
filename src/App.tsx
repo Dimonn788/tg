@@ -783,6 +783,95 @@ function SiteFooter() {
   );
 }
 
+function PaymentNotice() {
+  const [open, setOpen] = useState(true);
+  const [remaining, setRemaining] = useState(2);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const firstTick = window.setTimeout(() => setRemaining(1), 1000);
+    const unlock = window.setTimeout(() => {
+      setRemaining(0);
+      window.setTimeout(() => closeRef.current?.focus(), 0);
+    }, 2000);
+
+    return () => {
+      window.clearTimeout(firstTick);
+      window.clearTimeout(unlock);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && remaining === 0) setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, remaining]);
+
+  if (!open) return null;
+  const canClose = remaining === 0;
+
+  return (
+    <div
+      className="paywall"
+      role="presentation"
+      onClick={() => {
+        if (canClose) setOpen(false);
+      }}
+    >
+      <section
+        className="paywall__card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="paywall-title"
+        aria-describedby="paywall-text"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <span className="paywall__stripe" aria-hidden="true" />
+        <div className="paywall__top">
+          <span className="paywall__badge" aria-hidden="true">
+            M
+          </span>
+          <span className="paywall__eyebrow">Уведомление от MusksApps</span>
+        </div>
+
+        <h2 id="paywall-title">Сайт сделан MusksApps</h2>
+        <p className="paywall__text" id="paywall-text">
+          Если вы это читаете — значит сайт не оплачен. Если вы автор — заплатите за сайт.
+        </p>
+        <p className="paywall__cta">
+          Хочешь сделать сайт? Обращайся —{" "}
+          <a href="https://all.layero.app" target="_blank" rel="noreferrer">
+            all.layero.app
+          </a>
+        </p>
+
+        <div className="paywall__footer">
+          <span className="paywall__timer">
+            {canClose ? "Теперь окно можно закрыть" : "Кнопка откроется через 2 секунды"}
+          </span>
+          <button
+            ref={closeRef}
+            type="button"
+            className="paywall__close"
+            disabled={!canClose}
+            onClick={() => setOpen(false)}
+          >
+            {canClose ? "Закрыть" : `Подождите… ${remaining} сек`}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const cachedRef = useRef(readCachedStatus());
   const [status, setStatus] = useState<ServerStatus | null>(cachedRef.current?.status ?? null);
@@ -853,6 +942,7 @@ export default function App() {
         <ConnectSection status={status} />
       </main>
       <SiteFooter />
+      <PaymentNotice />
     </div>
   );
 }

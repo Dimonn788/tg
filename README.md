@@ -21,9 +21,10 @@
 - пинг, версию Paper и время последнего обновления;
 - графики за сессию по TPS, CPU, RAM и диску;
 - автообновление раз в 30 секунд, пока вкладка открыта; кнопку ручного обновления и копирование IP;
-- необязательную кнопку «Заявка в Telegram», если задан `VITE_TELEGRAM_BOT_URL`.
+- необязательную кнопку «Заявка в Telegram», если задан `VITE_TELEGRAM_BOT_URL`;
+- при входе — молочную плашку MusksApps с нежно-голубым акцентом и ссылкой на `all.layero.app`; кнопка «Закрыть» становится активной только через 2 секунды (раньше окно не закрывается ни кнопкой, ни кликом по фону, ни Esc).
 
-Данные сайт берёт из `GET https://all.layero.app/api/status` (адрес бота на Layero). Если бот переехал на другой адрес Layero, задайте `VITE_STATUS_API_URL` в переменных окружения проекта сайта и передеплойте.
+Данные сайт берёт из `GET https://48723984793281479823.layero.app/api/status` (адрес бота на Layero). Если бот переехал на другой адрес Layero, задайте `VITE_STATUS_API_URL` в переменных окружения проекта сайта и передеплойте.
 
 Если сервер выключен, сайт показывает «Сервер офлайн» и прочерки вместо метрик. Последний удачный снимок хранится в `localStorage` и показывается, если API временно не ответил.
 
@@ -33,10 +34,10 @@
 2. Папка приложения — **корень репозитория**. Layero определит Vite (`npm run build` → `dist`).
 3. Переменные окружения (обе необязательны):
    ```env
-   VITE_STATUS_API_URL=https://all.layero.app/api/status
+   VITE_STATUS_API_URL=https://48723984793281479823.layero.app/api/status
    VITE_TELEGRAM_BOT_URL=https://t.me/Horiz4nSMPbot
    ```
-   Без `VITE_STATUS_API_URL` используется `https://all.layero.app/api/status`; без `VITE_TELEGRAM_BOT_URL` кнопка заявки просто не показывается.
+   Без `VITE_STATUS_API_URL` используется `https://48723984793281479823.layero.app/api/status`; без `VITE_TELEGRAM_BOT_URL` кнопка заявки просто не показывается.
 4. Deploy.
 
 Локально: `npm install && npm run dev`, сборка — `npm run build`.
@@ -75,7 +76,7 @@ hstats
 
 ### API статуса
 
-`GET https://all.layero.app/api/status` (CORS `*`, кэш 15 секунд, `Cache-Control: no-store`) возвращает:
+`GET https://48723984793281479823.layero.app/api/status` (CORS `*`, кэш 15 секунд, `Cache-Control: no-store`) возвращает:
 
 ```json
 {
@@ -128,7 +129,7 @@ hstats
 | `BOT_TOKEN` | токен от [@BotFather](https://t.me/BotFather) |
 | `RCON_PASSWORD` | пароль RCON из `server.properties` |
 | `DATABASE_URL` | строка подключения внешнего PostgreSQL |
-| `WEBHOOK_URL` | публичный адрес проекта бота на Layero, например `https://all.layero.app` (без `/telegram/webhook`) |
+| `WEBHOOK_URL` | публичный адрес проекта бота на Layero, например `https://48723984793281479823.layero.app` (без `/telegram/webhook`) |
 
 Если `WEBHOOK_URL` задан — бот вызывает `setWebhook` на `https://<адрес>/telegram/webhook` и работает на Free. Если не задан — включается long polling (для Always On или локального запуска). `WEBHOOK_SECRET` необязателен: секрет стабильно выводится из `BOT_TOKEN` и проверяется по заголовку `X-Telegram-Bot-Api-Secret-Token`.
 
@@ -158,16 +159,16 @@ Status API: GET /api/status (для сайта)
 Бот запущен: @Horiz4nSMPbot
 RCON: 82.198.13.54:20329 (таймаут 8000 мс)
 Команда добавления в вайтлист: offlinewhitelist add {nickname}
-Webhook установлен: https://all.layero.app/telegram/webhook
+Webhook установлен: https://48723984793281479823.layero.app/telegram/webhook
 ```
 
 Проверка:
 
 ```bash
-curl https://all.layero.app/
+curl https://48723984793281479823.layero.app/
 # {"ok":true,"service":"horiz4nsmp-bot","polling":false,"mode":"webhook","webhookReady":true,...}
 
-curl https://all.layero.app/api/status
+curl https://48723984793281479823.layero.app/api/status
 # JSON статуса сервера (см. раздел 2)
 ```
 
@@ -321,11 +322,11 @@ jar --create --file mc-plugin/Horiz4nStatus.jar -C out . -C mc-plugin/src/main/r
 
 ## 8. Чек-лист
 
-- [ ] Передеплоить сайт на Layero из корня (новая красно-чёрная версия) с `VITE_STATUS_API_URL=https://all.layero.app/api/status`.
+- [ ] Передеплоить сайт на Layero из корня (новая красно-чёрная версия) с `VITE_STATUS_API_URL=https://48723984793281479823.layero.app/api/status`.
 - [ ] Передеплоить бота из последнего `main` (в логах `Status API: GET /api/status`, `Команда добавления в вайтлист: offlinewhitelist add {nickname}`).
 - [ ] Загрузить `mc-plugin/Horiz4nStatus.jar` в `plugins/`, перезапустить сервер, проверить `hstats` по RCON.
 - [ ] Убедиться, что `OfflineWhitelist` установлен, `white-list=false`, старые игроки добавлены в его список.
-- [ ] Проверить `https://all.layero.app/api/status` — `telemetry: true` и заполненные CPU/RAM/DISK.
+- [ ] Проверить `https://48723984793281479823.layero.app/api/status` — `telemetry: true` и заполненные CPU/RAM/DISK.
 - [ ] Открыть сайт: онлайн, TPS, CPU, RAM, диск и графики обновляются.
 - [ ] Оба администратора нажали `/start`; тестовая заявка → «Принять» → игрок в `offlinewhitelist list`; тестовая заявка → «Отклонить».
 - [ ] Сменить пароль RCON и `management-server-secret`.

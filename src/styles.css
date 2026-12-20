@@ -1314,6 +1314,169 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+/* ---------- MusksApps notice ---------- */
+
+.paywall {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(7, 6, 6, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: paywallFade 0.25s ease both;
+}
+
+.paywall__card {
+  position: relative;
+  width: min(100%, 530px);
+  overflow: hidden;
+  padding: 32px 30px 26px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 24px;
+  background: linear-gradient(160deg, #fffaf0 0%, #f8f0e3 100%);
+  color: #2a2420;
+  box-shadow:
+    0 34px 90px -24px rgba(0, 0, 0, 0.75),
+    0 0 0 6px rgba(170, 222, 255, 0.22);
+  animation: paywallIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.paywall__stripe {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  background: linear-gradient(90deg, #b9e5ff, #8bd2fc 48%, #b9e5ff);
+}
+
+.paywall__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.paywall__badge {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid #b3defb;
+  border-radius: 14px;
+  background: #d8efff;
+  color: #1f5f8c;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  box-shadow: inset 0 -2px 0 rgba(71, 142, 193, 0.18);
+}
+
+.paywall__eyebrow {
+  color: #5b86a5;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.paywall h2 {
+  margin: 0 0 12px;
+  color: #241e1a;
+  font-family: var(--font-display);
+  font-size: clamp(1.42rem, 3.3vw, 1.95rem);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+}
+
+.paywall__text {
+  margin: 0 0 12px;
+  color: #4a4038;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.paywall__cta {
+  margin: 0 0 22px;
+  color: #4a4038;
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+.paywall__cta a {
+  color: #1f6d9e;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-color: #9bd5fc;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  transition: color 0.2s ease;
+}
+
+.paywall__cta a:hover {
+  color: #124f77;
+}
+
+.paywall__cta a:focus-visible {
+  outline: 2px solid #4aa3d8;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.paywall__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(42, 36, 32, 0.1);
+}
+
+.paywall__timer {
+  color: #8a7d72;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.paywall__close {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid #9bd5fc;
+  border-radius: 12px;
+  background: #c9ebff;
+  color: #153f5c;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.paywall__close:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #a9dcff;
+}
+
+.paywall__close:disabled {
+  border-color: rgba(42, 36, 32, 0.1);
+  background: rgba(42, 36, 32, 0.06);
+  color: #988d84;
+  cursor: not-allowed;
+}
+
+.paywall__close:focus-visible {
+  outline: 2px solid #4aa3d8;
+  outline-offset: 3px;
+}
+
 /* ---------- Animations ---------- */
 
 @keyframes pulseRed {
@@ -1341,6 +1504,26 @@ button:focus-visible {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes paywallFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes paywallIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -1532,6 +1715,24 @@ button:focus-visible {
   }
 
   .alert__retry {
+    width: 100%;
+  }
+
+  .paywall {
+    padding: 14px;
+  }
+
+  .paywall__card {
+    padding: 28px 20px 20px;
+    border-radius: 20px;
+  }
+
+  .paywall__footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .paywall__close {
     width: 100%;
   }
 }

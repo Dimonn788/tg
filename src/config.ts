@@ -10,7 +10,7 @@ export const siteConfig = {
    * JSON API of the Telegram bot on Layero. If the bot project gets a different address,
    * set VITE_STATUS_API_URL in Layero (or in a local .env) and redeploy the site.
    */
-  statusUrl: rawStatusUrl || "https://all.layero.app/api/status",
+  statusUrl: rawStatusUrl || "https://48723984793281479823.layero.app/api/status",
   refreshMs: 30_000,
   requestTimeoutMs: 25_000,
   botUrl: isValidBotUrl ? rawBotUrl : "",
