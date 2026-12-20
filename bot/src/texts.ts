@@ -218,6 +218,21 @@ export function renderStatus(application: Application | undefined, serverAddress
   return `❌ <b>Заявка №${application.id} отклонена.</b>\n\nЧтобы попробовать снова, отправьте /start.`;
 }
 
-export function renderRconFailure(applicationId: number, reason: string): string {
-  return `❌ <b>Не удалось принять заявку №${applicationId}.</b>\n\n<code>${escapeHtml(reason)}</code>\n\nЗаявка осталась в ожидании. Проверьте настройки RCON на сервере и нажмите «Принять» ещё раз.`;
+export function renderRconFailure(
+  applicationId: number,
+  reason: string,
+  failureKind: "player_not_found" | "rejected" | "rcon" = "rcon",
+): string {
+  let advice: string;
+  if (failureKind === "player_not_found") {
+    advice =
+      "Заявка осталась в ожидании. Сервер не нашёл такой аккаунт Minecraft — обычно это опечатка в никнейме или отсутствие лицензии при online-mode. Отклоните заявку и попросите игрока подать новую с правильным ником.";
+  } else if (failureKind === "rejected") {
+    advice =
+      "Заявка осталась в ожидании. Сервер не принял команду вайтлиста — проверьте ответ выше и настройки сервера, затем нажмите «Принять» ещё раз.";
+  } else {
+    advice =
+      "Заявка осталась в ожидании. Проверьте настройки RCON на сервере и нажмите «Принять» ещё раз.";
+  }
+  return `❌ <b>Не удалось принять заявку №${applicationId}.</b>\n\n<code>${escapeHtml(reason)}</code>\n\n${advice}`;
 }

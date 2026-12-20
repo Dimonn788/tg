@@ -63,6 +63,7 @@ describe("ApplicationService", () => {
     assert.equal(failed.ok, false);
     if (!failed.ok) {
       assert.equal(failed.code, "rcon_failed");
+      assert.equal(failed.failureKind, "rejected");
       assert.match(failed.message, /не подтвердил/);
     }
     const afterFailure = await store.getApplication(application.id);
@@ -73,6 +74,21 @@ describe("ApplicationService", () => {
     assert.equal(retried.ok, true);
     assert.equal((await store.getApplication(application.id))?.status, "accepted");
     assert.equal(whitelist.calls.length, 2);
+  });
+
+  it("различает «игрок не найден» и ошибку RCON, оставляя заявку в ожидании", async () => {
+    const whitelist = new FakeWhitelist();
+    whitelist.queueFailure(new WhitelistCommandError("Сервер не нашёл такой аккаунт Minecraft. Ответ: That player does not exist", "player_not_found"));
+    const { store, application, service } = await setup(whitelist);
+
+    const failed = await service.decide(application.id, "accept", admin);
+    assert.equal(failed.ok, false);
+    if (!failed.ok) {
+      assert.equal(failed.code, "rcon_failed");
+      assert.equal(failed.failureKind, "player_not_found");
+      assert.match(failed.message, /That player does not exist/);
+    }
+    assert.equal((await store.getApplication(application.id))?.status, "pending");
   });
 
   it("не выполняет решение повторно для уже рассмотренной заявки", async () => {

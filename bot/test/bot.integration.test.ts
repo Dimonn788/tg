@@ -100,6 +100,7 @@ describe("Бот: полный сценарий заявки", () => {
     }
 
     const userTexts = telegram.messagesOf(USER_ID).map((message) => message.text);
+    assert.equal(countOccurrences(userTexts, "отправлена администрации"), 1);
     assert.equal(countOccurrences(userTexts, "Ваша заявка одобрена!"), 1);
     assert.match(telegram.lastMessage(USER_ID).text ?? "", /Alex_2026/);
     assert.match(telegram.lastMessage(USER_ID).text ?? "", /moscow-3\.cloudblaze\.org:20843/);
@@ -238,6 +239,29 @@ describe("Бот: полный сценарий заявки", () => {
     assert.match(cardOne.text ?? "", /Заявка №1 принята/);
     assert.deepEqual(telegram.buttons(cardOne), []);
     assert.match(telegram.lastMessage(USER_ID).text ?? "", /Ваша заявка одобрена!/);
+  });
+
+  it("объясняет администратору, что сервер не нашёл аккаунт Minecraft, и не путает это с ошибкой RCON", async () => {
+    const whitelist = new FakeWhitelist();
+    whitelist.queueFailure(
+      new WhitelistCommandError(
+        "Сервер не нашёл такой аккаунт Minecraft (проверьте никнейм и лицензию). Ответ: That player does not exist",
+        "player_not_found",
+      ),
+    );
+    const { store, telegram, updates } = await createWorld(whitelist);
+
+    await submitApplication(updates, telegram, testUser, { nickname: "NoSuchAcc_2026" });
+    const cardOne = adminCardFor(telegram, ADMIN_ONE_ID, 1);
+    await updates.clickButton(adminOne, cardOne, "decide:accept:1");
+
+    const notice = telegram.lastMessage(ADMIN_ONE_ID);
+    assert.match(notice.text ?? "", /Не удалось принять заявку №1/);
+    assert.match(notice.text ?? "", /That player does not exist/);
+    assert.match(notice.text ?? "", /не нашёл такой аккаунт Minecraft/);
+    assert.match(notice.text ?? "", /Отклоните заявку/);
+    assert.equal((await store.getApplication(1))?.status, "pending");
+    assert.ok(telegram.findButton(cardOne, "decide:accept:1"));
   });
 
   it("не выдаёт права администратора обычному пользователю и доставляет заявку, когда второй админ запустил бота позже", async () => {

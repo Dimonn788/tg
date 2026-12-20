@@ -1,4 +1,10 @@
-import { describeRconError, type WhitelistGateway, type WhitelistResult } from "./rcon.js";
+import {
+  classifyRconError,
+  describeRconError,
+  type RconFailureKind,
+  type WhitelistGateway,
+  type WhitelistResult,
+} from "./rcon.js";
 import type { Application, Store } from "./store.js";
 
 export type DecisionAction = "accept" | "reject";
@@ -15,6 +21,8 @@ export type DecisionResult =
       code: "not_found" | "already_decided" | "in_progress" | "rcon_failed";
       message: string;
       application?: Application;
+      /** Set for rcon_failed: "player_not_found" means the nickname itself was rejected by Mojang. */
+      failureKind?: RconFailureKind;
     };
 
 export class ApplicationService {
@@ -71,6 +79,7 @@ export class ApplicationService {
           ok: false,
           code: "rcon_failed",
           message: describeRconError(error),
+          failureKind: classifyRconError(error),
           application,
         };
       }

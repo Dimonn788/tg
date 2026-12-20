@@ -362,7 +362,14 @@ export function createBot(config: AppConfig, deps: BotDependencies): Bot {
 
     if (!result.ok) {
       if (result.code === "rcon_failed") {
-        await sendHtml(ctx.api, chatId, renderRconFailure(applicationId, result.message), undefined, logger, "decision");
+        await sendHtml(
+          ctx.api,
+          chatId,
+          renderRconFailure(applicationId, result.message, result.failureKind),
+          undefined,
+          logger,
+          "decision",
+        );
         return;
       }
       if (result.code === "not_found") {
@@ -621,14 +628,15 @@ export function createBot(config: AppConfig, deps: BotDependencies): Bot {
       const delivered = await notifyAdmins(ctx.api, application);
       if (delivered === 0) {
         await store.deleteApplication(application.id);
-        await sendHtml(ctx.api, chatId, ADMIN_DELIVERY_FAILED_TEXT, undefined, logger, "submit");
-        await editCard(ctx.api, chatId, messageId, ADMIN_DELIVERY_FAILED_TEXT, undefined, logger);
+        const edited = await editCard(ctx.api, chatId, messageId, ADMIN_DELIVERY_FAILED_TEXT, undefined, logger);
+        if (!edited) await sendHtml(ctx.api, chatId, ADMIN_DELIVERY_FAILED_TEXT, undefined, logger, "submit");
         return;
       }
 
       const sentText = `✅ <b>Заявка №${application.id} отправлена администрации.</b>\n\nОжидайте решения — бот пришлёт уведомление в этот чат.`;
-      await sendHtml(ctx.api, chatId, sentText, undefined, logger, "submit");
-      await editCard(ctx.api, chatId, messageId, sentText, undefined, logger);
+      // Edit the confirmation card in place: sending a new message as well would duplicate the text.
+      const edited = await editCard(ctx.api, chatId, messageId, sentText, undefined, logger);
+      if (!edited) await sendHtml(ctx.api, chatId, sentText, undefined, logger, "submit");
       return;
     }
 

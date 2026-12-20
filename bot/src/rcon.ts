@@ -11,8 +11,13 @@ export interface WhitelistGateway {
   add(nickname: string): Promise<WhitelistResult>;
 }
 
+export type WhitelistErrorKind = "player_not_found" | "rejected";
+
 export class WhitelistCommandError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public readonly kind: WhitelistErrorKind = "rejected",
+  ) {
     super(message);
     this.name = "WhitelistCommandError";
   }
@@ -39,10 +44,22 @@ export function interpretWhitelistResponse(raw: string): WhitelistResult {
     return { response: truncate(response), alreadyWhitelisted: false };
   }
 
+  // Vanilla online-mode servers resolve the nickname through Mojang. This reply means there is
+  // no such Minecraft account (typo, unlicensed nickname, or the server could not reach Mojang).
+  if (/that player does not exist|player does not exist|can'?t find user|unknown player|игрок не найден/i.test(response)) {
+    throw new WhitelistCommandError(
+      response
+        ? `Сервер не нашёл такой аккаунт Minecraft (проверьте никнейм и лицензию). Ответ: ${truncate(response)}`
+        : "Сервер не нашёл такой аккаунт Minecraft.",
+      "player_not_found",
+    );
+  }
+
   throw new WhitelistCommandError(
     response
       ? `Сервер не подтвердил добавление в вайтлист. Ответ: ${truncate(response)}`
       : "Сервер вернул пустой ответ на команду whitelist add.",
+    "rejected",
   );
 }
 
@@ -66,6 +83,13 @@ export class RconWhitelistGateway implements WhitelistGateway {
       await rcon.end().catch(() => undefined);
     }
   }
+}
+
+export type RconFailureKind = WhitelistErrorKind | "rcon";
+
+/** Classifies an error from the whitelist gateway for admin-facing advice. */
+export function classifyRconError(error: unknown): RconFailureKind {
+  return error instanceof WhitelistCommandError ? error.kind : "rcon";
 }
 
 /** Human-readable description of an RCON error that never includes the password. */
