@@ -105,6 +105,7 @@ async function main(): Promise<void> {
     console.log(`Бот запущен: @${bot.botInfo.username}`);
     console.log(`Администраторы: ${config.adminIds.join(", ")}`);
     console.log(`RCON: ${config.rcon.host}:${config.rcon.port} (таймаут ${config.rcon.timeoutMs} мс)`);
+    console.log(`Команда добавления в вайтлист: ${config.rcon.addCommand}`);
     console.log(`Адрес сервера для игроков: ${config.serverAddress}`);
 
     const stop = (signal: string) => {
