@@ -927,8 +927,8 @@ function PaymentNotice() {
         </p>
         <p className="paywall__cta">
           Хочешь сделать сайт? Обращайся —{" "}
-          <a href="https://all.layero.app" target="_blank" rel="noreferrer">
-            all.layero.app
+          <a href="https://trakermusks.layero.app/r/horizon" target="_blank" rel="noreferrer">
+            MusksApps
           </a>
         </p>
 
