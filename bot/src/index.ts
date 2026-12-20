@@ -142,6 +142,26 @@ async function main(): Promise<void> {
       });
       webhookReady = true;
       console.log(`Webhook установлен: ${webhookUrl}`);
+
+      const api = bot.api;
+      const logWebhookInfo = async (label: string) => {
+        try {
+          const info = await api.getWebhookInfo();
+          const errorAt = info.last_error_date ? new Date(info.last_error_date * 1000).toISOString() : "—";
+          console.log(
+            `Webhook info (${label}): url=${info.url || "—"}, pending=${info.pending_update_count}, ` +
+              `last_error=${info.last_error_message ?? "нет"} (${errorAt})`,
+          );
+        } catch (error) {
+          console.warn(`Не удалось получить getWebhookInfo (${label}): ${errorMessage(error)}`);
+        }
+      };
+      await logWebhookInfo("после установки");
+      const lateInfoTimer = setTimeout(() => {
+        void logWebhookInfo("через 10 секунд");
+      }, 10_000);
+      lateInfoTimer.unref?.();
+
       await waitForStop;
       webhookReady = false;
       console.log("Webhook остановлен.");
