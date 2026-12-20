@@ -1,0 +1,11 @@
+{
+  "$schema": "https://layero.ru/schema/layero-v2.json",
+  "runtime": "docker",
+  "env": {
+    "ADMIN_IDS": "8007364621,8606225283",
+    "RCON_HOST": "82.198.13.54",
+    "RCON_PORT": "20329",
+    "RCON_TIMEOUT_MS": "8000",
+    "SERVER_ADDRESS": "moscow-3.cloudblaze.org:20843"
+  }
+}

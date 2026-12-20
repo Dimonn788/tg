@@ -1,0 +1,94 @@
+import { Rcon, RconError } from "rcon-client";
+import type { RconConfig } from "./config.js";
+
+export interface WhitelistResult {
+  response: string;
+  alreadyWhitelisted: boolean;
+}
+
+export interface WhitelistGateway {
+  /** Adds a nickname to the server whitelist. Throws if the server did not confirm the command. */
+  add(nickname: string): Promise<WhitelistResult>;
+}
+
+export class WhitelistCommandError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WhitelistCommandError";
+  }
+}
+
+function truncate(value: string, maxLength = 300): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+}
+
+/** Validates the Minecraft server's reply to `whitelist add`. */
+export function interpretWhitelistResponse(raw: string): WhitelistResult {
+  const response = raw.trim();
+  const alreadyWhitelisted =
+    /already\s+(?:is\s+)?(?:on\s+the\s+)?whitelist/i.test(response) ||
+    /уже\s+в\s+белом\s+списке/i.test(response);
+  const added =
+    /\badded\b[\s\S]*\bto the whitelist\b/i.test(response) ||
+    /добавлен[а-яё]*\s+в\s+белый\s+список/i.test(response);
+
+  if (alreadyWhitelisted) {
+    return { response: truncate(response), alreadyWhitelisted: true };
+  }
+  if (added) {
+    return { response: truncate(response), alreadyWhitelisted: false };
+  }
+
+  throw new WhitelistCommandError(
+    response
+      ? `Сервер не подтвердил добавление в вайтлист. Ответ: ${truncate(response)}`
+      : "Сервер вернул пустой ответ на команду whitelist add.",
+  );
+}
+
+export class RconWhitelistGateway implements WhitelistGateway {
+  constructor(private readonly config: RconConfig) {}
+
+  async add(nickname: string): Promise<WhitelistResult> {
+    const rcon = await Rcon.connect({
+      host: this.config.host,
+      port: this.config.port,
+      password: this.config.password,
+      timeout: this.config.timeoutMs,
+      connectTimeout: this.config.timeoutMs,
+      reconnect: false,
+    });
+
+    try {
+      const raw = await rcon.send(`whitelist add ${nickname}`);
+      return interpretWhitelistResponse(raw);
+    } finally {
+      await rcon.end().catch(() => undefined);
+    }
+  }
+}
+
+/** Human-readable description of an RCON error that never includes the password. */
+export function describeRconError(error: unknown): string {
+  if (error instanceof WhitelistCommandError) return error.message;
+
+  if (error instanceof RconError) {
+    switch (error.code) {
+      case "AUTH_FAILED":
+        return "сервер отклонил пароль RCON (проверьте RCON_PASSWORD)";
+      case "CONNECTION_FAILED":
+        return "не удалось подключиться к RCON (проверьте RCON_HOST, RCON_PORT и доступность порта)";
+      case "TIMEOUT":
+        return "RCON не ответил вовремя";
+      case "CONNECTION_LOST":
+        return "соединение с RCON оборвалось до получения ответа";
+      case "PROTOCOL":
+        return "сервер вернул некорректный RCON-пакет (возможно, указан порт другого сервиса)";
+      default:
+        return `ошибка RCON (${error.code})`;
+    }
+  }
+
+  if (error instanceof Error) return truncate(error.message);
+  return "неизвестная ошибка RCON";
+}

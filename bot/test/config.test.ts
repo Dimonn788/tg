@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { ConfigError, loadConfig, loadStorageConfig } from "../src/config.js";
+
+const baseEnv: NodeJS.ProcessEnv = {
+  BOT_TOKEN: "123456789:AA_TEST_TOKEN_FOR_CONFIG_TESTS",
+  ADMIN_IDS: "8007364621, 8606225283",
+  RCON_HOST: "82.198.13.54",
+  RCON_PORT: "20329",
+  RCON_PASSWORD: "test-rcon-password",
+  RCON_TIMEOUT_MS: "8000",
+  SERVER_ADDRESS: "moscow-3.cloudblaze.org:20843",
+};
+
+describe("loadConfig", () => {
+  it("в локальном режиме использует JSON-файл и порт 8080 по умолчанию", () => {
+    const config = loadConfig({ ...baseEnv });
+    assert.deepEqual(config.adminIds, [8007364621, 8606225283]);
+    assert.equal(config.port, 8080);
+    assert.equal(config.healthHost, "0.0.0.0");
+    assert.equal(config.storage.driver, "file");
+    if (config.storage.driver === "file") {
+      assert.equal(config.storage.dataFile, path.resolve(process.cwd(), "./data/state.json"));
+    }
+  });
+
+  it("на Layero берёт LAYERO_DATABASE_URL и PORT из окружения", () => {
+    const config = loadConfig({
+      ...baseEnv,
+      NODE_ENV: "production",
+      PORT: "9000",
+      LAYERO_DATABASE_URL: "postgresql://layero-user:pass@db.layero.ru:5432/base?sslmode=require",
+      DATABASE_URL: "postgresql://other:pass@other-host:5432/other",
+    });
+    assert.equal(config.port, 9000);
+    assert.deepEqual(config.storage, {
+      driver: "postgres",
+      databaseUrl: "postgresql://layero-user:pass@db.layero.ru:5432/base?sslmode=require",
+    });
+  });
+
+  it("поддерживает DATABASE_URL как запасной вариант", () => {
+    const storage = loadStorageConfig({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://user:pass@localhost:5432/bot",
+    });
+    assert.deepEqual(storage, { driver: "postgres", databaseUrl: "postgresql://user:pass@localhost:5432/bot" });
+  });
+
+  it("в production без базы данных отказывается стартовать, чтобы не потерять заявки", () => {
+    assert.throws(
+      () => loadConfig({ ...baseEnv, NODE_ENV: "production" }),
+      (error: unknown) => error instanceof ConfigError && /диск временный/.test(error.message),
+    );
+  });
+
+  it("разрешает файловое хранилище в production только при явном STORAGE_DRIVER=file", () => {
+    const storage = loadStorageConfig({
+      NODE_ENV: "production",
+      STORAGE_DRIVER: "file",
+      DATA_FILE: "./custom/state.json",
+    });
+    assert.deepEqual(storage, { driver: "file", dataFile: path.resolve(process.cwd(), "./custom/state.json") });
+  });
+
+  it("проверяет STORAGE_DRIVER и отсутствие строки подключения", () => {
+    assert.throws(() => loadStorageConfig({ STORAGE_DRIVER: "redis" }), /«file» или «postgres»/);
+    assert.throws(() => loadStorageConfig({ STORAGE_DRIVER: "postgres" }), /строка подключения не задана/);
+  });
+
+  it("отклоняет placeholder вместо токена и некорректный порт", () => {
+    assert.throws(() => loadConfig({ ...baseEnv, BOT_TOKEN: "PASTE_BOTFATHER_TOKEN_HERE" }), /BOT_TOKEN не задан/);
+    assert.throws(() => loadConfig({ ...baseEnv, BOT_TOKEN: "" }), /BOT_TOKEN не задан/);
+    assert.throws(() => loadConfig({ ...baseEnv, PORT: "abc" }), /PORT должна быть целым числом/);
+    assert.throws(() => loadConfig({ ...baseEnv, PORT: "70000" }), /PORT должна быть числом/);
+  });
+});

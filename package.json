@@ -1,0 +1,28 @@
+{
+  "name": "horiz4nsmp-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "bot:install": "npm --prefix bot install",
+    "bot:dev": "npm --prefix bot run dev",
+    "bot:build": "npm --prefix bot run build",
+    "bot:start": "npm --prefix bot run start",
+    "bot:rcon": "npm --prefix bot run rcon:check",
+    "bot:test": "npm --prefix bot test"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
