@@ -798,6 +798,70 @@ function isMusksAppsEntry(): boolean {
   );
 }
 
+const NOTICE_CACHE_KEY = "musks:notice:hidden:horiz4n";
+const NOTICE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function wasNoticeHiddenByRemote(): boolean {
+  try {
+    const raw = window.localStorage.getItem(NOTICE_CACHE_KEY);
+    if (!raw) return false;
+    const savedAt = Number(raw);
+    return Number.isFinite(savedAt) && Date.now() - savedAt < NOTICE_CACHE_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberNoticeHiddenByRemote(hidden: boolean): void {
+  try {
+    if (hidden) window.localStorage.setItem(NOTICE_CACHE_KEY, String(Date.now()));
+    else window.localStorage.removeItem(NOTICE_CACHE_KEY);
+  } catch {
+    // Хранилище недоступно — не страшно, плашка просто проверит API при следующем входе.
+  }
+}
+
+function MusksNoticeGate() {
+  const localEnabled = siteConfig.showMusksAppsNotice;
+  const bypass = isMusksAppsEntry();
+  const [hiddenByRemote, setHiddenByRemote] = useState(() => localEnabled && !bypass && wasNoticeHiddenByRemote());
+
+  useEffect(() => {
+    if (!localEnabled || bypass) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+    fetch(siteConfig.musksNoticeApiUrl, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => (response.ok ? ((await response.json()) as unknown) : null))
+      .then((data) => {
+        if (!data || typeof data !== "object") return;
+        const show = (data as { show?: unknown }).show;
+        if (show === false) {
+          rememberNoticeHiddenByRemote(true);
+          setHiddenByRemote(true);
+        } else if (show === true) {
+          rememberNoticeHiddenByRemote(false);
+          setHiddenByRemote(false);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => window.clearTimeout(timer));
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [localEnabled, bypass]);
+
+  if (!localEnabled || bypass || hiddenByRemote) return null;
+  return <PaymentNotice />;
+}
+
 function PaymentNotice() {
   const [open, setOpen] = useState(true);
   const [remaining, setRemaining] = useState(2);
@@ -957,7 +1021,7 @@ export default function App() {
         <ConnectSection status={status} />
       </main>
       <SiteFooter />
-      {siteConfig.showMusksAppsNotice && !isMusksAppsEntry() ? <PaymentNotice /> : null}
+      <MusksNoticeGate />
     </div>
   );
 }
