@@ -5,20 +5,23 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.OperatingSystemMXBean;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileStore;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * Horiz4nStatus — tiny telemetry plugin for the Horiz4nSMP website.
  * Adds one console/RCON command: hstats. It prints a single JSON line with
- * TPS, MSPT, CPU load, RAM usage and disk usage.
+ * TPS, MSPT, CPU load, RAM usage and disk usage of the server folder.
  */
 public final class Horiz4nStatusPlugin extends JavaPlugin implements CommandExecutor {
     private static final double USER_HZ = 100.0;
@@ -26,14 +29,34 @@ public final class Horiz4nStatusPlugin extends JavaPlugin implements CommandExec
     private long lastCpuTicks = -1L;
     private long lastCpuNanos = 0L;
 
+    private volatile long diskUsedBytes = 0L;
+    private Path serverRoot;
+    private double diskLimitGb = 75.0;
+
     @Override
     public void onEnable() {
         if (getCommand("hstats") == null) {
             getLogger().severe("Command 'hstats' is missing from plugin.yml");
             return;
         }
+
+        saveDefaultConfig();
+        diskLimitGb = Math.max(0.1, getConfig().getDouble("disk-limit-gb", 75.0));
+        long refreshSeconds = Math.max(10L, getConfig().getLong("disk-refresh-seconds", 60L));
+
+        // The server folder is what the hosting panel counts as disk usage (worlds, plugins, logs, etc.).
+        // It is scanned asynchronously so the main server thread never freezes on a large world.
+        serverRoot = getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
+        getServer().getScheduler().runTaskTimerAsynchronously(
+            this,
+            this::refreshDiskUsage,
+            1L,
+            refreshSeconds * 20L
+        );
+
         getCommand("hstats").setExecutor(this);
-        getLogger().info("Horiz4nStatus enabled: RCON command 'hstats' is ready.");
+        getLogger().info("Horiz4nStatus enabled: RCON command 'hstats' is ready (disk limit: "
+            + String.format(Locale.ROOT, "%.1f", diskLimitGb) + " GB).");
     }
 
     @Override
@@ -175,17 +198,39 @@ public final class Horiz4nStatusPlugin extends JavaPlugin implements CommandExec
 
     // ----- Disk ------------------------------------------------------------
 
-    private double[] readDiskMb() {
+    /**
+     * Sums sizes of all regular files inside the server folder (/home/container on Pterodactyl-like
+     * hostings). Symlinks are not followed, unreadable entries are skipped.
+     */
+    private void refreshDiskUsage() {
+        Path root = serverRoot;
+        if (root == null) return;
+
         try {
-            Path root = getServer().getWorldContainer().toPath();
-            FileStore store = Files.getFileStore(root);
-            long total = store.getTotalSpace();
-            long usable = store.getUsableSpace();
-            long used = Math.max(0L, total - usable);
-            if (total <= 0) total = 1L;
-            return new double[] { used / 1048576.0, total / 1048576.0 };
-        } catch (Exception ignored) {
-            return new double[] { 0.0, 0.0 };
+            final long[] total = { 0L };
+            Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    if (attrs.isRegularFile()) {
+                        total[0] += attrs.size();
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException exception) {
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            diskUsedBytes = total[0];
+        } catch (Exception exception) {
+            getLogger().warning("Failed to calculate server folder size: " + exception.getMessage());
         }
+    }
+
+    private double[] readDiskMb() {
+        double usedMb = diskUsedBytes / 1048576.0;
+        double totalMb = diskLimitGb * 1024.0;
+        return new double[] { usedMb, totalMb };
     }
 }
