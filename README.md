@@ -82,7 +82,7 @@ hstats
 {
   "online": true,
   "checkedAt": "2026-12-20T14:28:08.225Z",
-  "address": "moscow-3.cloudblaze.org:20843",
+  "address": "smp.and.grief.x2mc.ru",
   "version": "Paper 1.21.11",
   "protocol": 774,
   "latencyMs": 48,
@@ -142,7 +142,7 @@ hstats
 | `RCON_PORT` | `20329` |
 | `RCON_TIMEOUT_MS` | `8000` |
 | `RCON_ADD_COMMAND` | `offlinewhitelist add {nickname}` |
-| `SERVER_ADDRESS` | `moscow-3.cloudblaze.org:20843` |
+| `SERVER_ADDRESS` | `smp.and.grief.x2mc.ru` |
 
 Чтобы менять эти значения через панель Layero, сначала уберите ключ из `env` в `bot/layero.json` и запушьте изменение.
 

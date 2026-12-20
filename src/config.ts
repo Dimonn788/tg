@@ -5,7 +5,7 @@ const isValidBotUrl = /^https:\/\/t\.me\/[A-Za-z0-9_]{4,64}\/?$/.test(rawBotUrl)
 
 export const siteConfig = {
   serverName: "Horiz4nSMP",
-  serverAddress: "moscow-3.cloudblaze.org:20843",
+  serverAddress: "smp.and.grief.x2mc.ru",
   /**
    * JSON API of the Telegram bot on Layero. If the bot project gets a different address,
    * set VITE_STATUS_API_URL in Layero (or in a local .env) and redeploy the site.
