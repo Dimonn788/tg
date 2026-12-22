@@ -138,7 +138,7 @@ hstats
 | Переменная | Значение |
 | --- | --- |
 | `ADMIN_IDS` | `8007364621,8606225283` |
-| `RCON_HOST` | `82.198.13.54` |
+| `RCON_HOST` | `moscow-3.cloudblaze.org` |
 | `RCON_PORT` | `20329` |
 | `RCON_TIMEOUT_MS` | `8000` |
 | `RCON_ADD_COMMAND` | `offlinewhitelist add {nickname}` |
@@ -157,7 +157,7 @@ Status API: GET /api/status (для сайта)
 Хранилище: PostgreSQL (Layero / внешняя база)
 Блокировка лидера получена — этот экземпляр обрабатывает Telegram-обновления.
 Бот запущен: @Horiz4nSMPbot
-RCON: 82.198.13.54:20329 (таймаут 8000 мс)
+RCON: moscow-3.cloudblaze.org:20329 (таймаут 8000 мс)
 Команда добавления в вайтлист: offlinewhitelist add {nickname}
 Webhook установлен: https://48723984793281479823.layero.app/telegram/webhook
 ```
@@ -211,7 +211,7 @@ curl https://48723984793281479823.layero.app/api/status
 
 ### 4.2. RCON и пиратский сервер (Paper 1.21.11)
 
-Внешний адрес RCON: `82.198.13.54:20329`; в `server.properties` указано `rcon.port=20329`, `enable-rcon=true`, `online-mode=false`.
+Внешний адрес RCON: `moscow-3.cloudblaze.org:20329`; в `server.properties` указано `rcon.port=20329`, `enable-rcon=true`, `online-mode=false`.
 
 На offline-mode сервере ванильная `whitelist add <ник>` всё равно ищет профиль в Mojang и отвечает `That player does not exist`. Поэтому используется плагин **OfflineWhitelist** ([SpigotMC](https://www.spigotmc.org/resources/offlinewhitelist.130956/), версия 1.21.11) и команда `offlinewhitelist add {nickname}` (уже прописана в `bot/layero.json`).
 
